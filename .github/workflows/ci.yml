@@ -22,6 +22,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27'
+      - uses: astral-sh/setup-uv@v6
       - name: Engine unit tests with coverage gate
         run: make test
 

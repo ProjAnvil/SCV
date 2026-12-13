@@ -992,9 +992,13 @@ class VersionFlagTests(unittest.TestCase):
 
 class PrebuiltLoaderEndToEndTests(unittest.TestCase):
     """e2e through the Task 5 harness: fake prebuilt loader + fake analyzer +
-    golang-complex fixture copy, PATH without go (MINIMAL_PATH)."""
+    golang-complex fixture copy, and a Python-only PATH."""
 
     def _run(self, d: Path, with_loader: bool) -> subprocess.CompletedProcess:
+        # Linux runners may provide Go in /usr/bin alongside Python.
+        tools = d / "bin"
+        tools.mkdir()
+        (tools / "python3").symlink_to(sys.executable)
         fake = _write_fake(d / "fake-analyzer", "ok")
         repo = _golang_fixture_repo(d / "repo")
         out = d / "analysis"
@@ -1002,7 +1006,8 @@ class PrebuiltLoaderEndToEndTests(unittest.TestCase):
             # _run_perceive points SCV_PERCEPTION_DIST at out.parent/"dist"
             _fake_loader(out.parent / "dist")
         return _run_perceive(repo, out, cfg={},
-                             env_extra={"SCV_PERCEPTION_ANALYZER": str(fake)})
+                             env_extra={"SCV_PERCEPTION_ANALYZER": str(fake),
+                                        "PATH": str(tools)})
 
     def test_tier_start_lines_present(self):
         # spec §12: every tier entry logs a `tierN start` line before its
