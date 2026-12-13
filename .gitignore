@@ -1,6 +1,15 @@
 .DS_Store
+.env
 .worktrees/
 dist-release/
 perception/docgen/
-engine/cover.out
-engine/cover.html
+cover.out
+cover.html
+/tmp/
+.tmp/
+__pycache__/
+.pytest_cache/
+
+# agents
+.workbuddy/
+ladym.db

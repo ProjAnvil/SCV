@@ -100,12 +100,12 @@ for platform in $platforms; do
     go build -C perception/loader -o "$stage_abs/dist/$platform/loader/perception-loader" .
   CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
     go build -C perception/graphmcp -o "$stage_abs/dist/$platform/graphmcp/scv-graph-mcp" .
-  echo "pack: building engine scv-$ver-$os-$arch"
+  echo "pack: building scv-$ver-$os-$arch"
   # -X stamps the CHANGELOG-derived version over main.engineVersion's
   # "dev" fallback, so `scv --version` on a shipped binary reports the
   # same version its artifact name carries.
   CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-    go build -C engine -ldflags "-X main.engineVersion=$ver" \
+    go build -ldflags "-X main.engineVersion=$ver" \
     -o "$outdir_abs/scv-$ver-$os-$arch" ./cmd/scv
 done
 

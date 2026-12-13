@@ -32,18 +32,28 @@ eval-compare: ## per-case diff with significance bands: $(COMPARE_LANG)-$(OLD_TA
 eval-clean: ## remove generated reports
 	rm -rf $(EVAL_DIR)/reports/*
 
-# Engine (Go control plane) — delegated to engine/Makefile.
+# Core (single Go module) — the scv binary is the only shipped Go artifact.
 
-.PHONY: engine-build engine-test engine-test-integration pack
+.PHONY: build test test-integration race cover pack smoke
 
-engine-build: ## build the Go engine
-	$(MAKE) -C engine build
+build: ## compile all packages and the scv binary
+	go build ./...
 
-engine-test: ## engine unit tests + coverage gate (>=80% on engine/internal/...)
-	$(MAKE) -C engine test
+test: ## unit tests + coverage gate (>=80% on the core pipeline packages)
+	go test ./... -race -coverprofile=cover.out && go tool cover -func=cover.out | awk '$$3+0 < 80 && $$1 ~ /internal\/core\/(config|docgen|env|job|query|repo|run)\// {print; f=1} END {exit f}'
 
-engine-test-integration: ## engine integration tests (real perception fixtures; wired by a later task)
-	$(MAKE) -C engine test-integration
+race: ## all tests with the race detector
+	go test -race ./...
 
-pack: engine-build ## build release artifacts: runtime tarball + engine binaries (scripts/pack.sh)
+test-integration: ## integration tests (build tag `integration`; see tests/README.md)
+	go test -tags=integration ./tests/ -v -timeout 20m
+
+cover: ## write cover.out plus an HTML report
+	go test ./... -race -coverprofile=cover.out
+	go tool cover -html=cover.out -o cover.html
+
+pack: build ## build release artifacts: runtime tarball + scv binaries (scripts/pack.sh)
 	bash scripts/pack.sh
+
+smoke: ## hermetic smoke test driven by .env (scripts/smoke.sh)
+	bash scripts/smoke.sh
