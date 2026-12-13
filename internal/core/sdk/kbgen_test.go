@@ -3,8 +3,10 @@ package scvsdk
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +81,56 @@ func TestSplitMessages(t *testing.T) {
 	}
 	if _, err := (&wocaInvoker{}).Invoke(context.Background(), nil); err == nil {
 		t.Fatal("empty prompt should fail")
+	}
+}
+
+func TestDirectGenerationUsesBoundedSourceAndSortedSkeleton(t *testing.T) {
+	t.Setenv(EnvDocgenAssets, "")
+	home := t.TempDir()
+	root := filepath.Join(home, "perception", "docgen")
+	writeAssets(t, root, "en")
+	inv := &fakeInvoker{}
+	g := testGenerator(inv, root, false)
+	repo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "orders.go"), []byte("package demo\nfunc Place() { persistOrder() }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(home, "private.go")
+	if err := os.WriteFile(outside, []byte("privateText"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(repo, "alias.go")); err != nil {
+		t.Fatal(err)
+	}
+	nodes := []string{
+		`{"label":"File","props":{"path":"orders.go"}}`,
+		`{"label":"File","props":{"path":"alias.go"}}`,
+		`{"label":"Bean","props":{"name":"orderService"}}`,
+		`{"label":"Type","props":{"name":"OrderStore"}}`,
+		`{"label":"Method","props":{"name":"Place","signature":"func Place()","path":"orders.go","line":2}}`,
+	}
+	for i := range 1000 {
+		nodes = append(nodes, fmt.Sprintf(`{"label":"Method","props":{"name":"z%d%s"}}`, i, strings.Repeat("x", 400)))
+	}
+	path := filepath.Join(home, "structure.json")
+	var first string
+	for i := range 2 {
+		if err := os.WriteFile(path, []byte(`{"nodes":[`+strings.Join(nodes, ",")+`]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.Generate(t.Context(), repo, home, path, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"orderService", "OrderStore", "func Place()", "orders.go:2", "persistOrder", "omitted"} {
+			if !strings.Contains(inv.lastUsr, want) {
+				t.Fatalf("missing %q", want)
+			}
+		}
+		if len(inv.lastUsr) > 32<<10 || strings.Contains(inv.lastUsr, "privateText") || (i > 0 && first != inv.lastUsr) {
+			t.Fatal("unbounded, unsafe or unstable evidence")
+		}
+		first = inv.lastUsr
+		slices.Reverse(nodes)
 	}
 }
 

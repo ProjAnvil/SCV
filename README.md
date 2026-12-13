@@ -1,14 +1,47 @@
 # SCV - Source Code Vault
 
-> A powerful codebase management and analysis skill for Claude Code
+> Analyze a repository once, generate four LLM-written documents, and query the same code graph over MCP.
+
+**Go CLI:** [Install online or offline, analyze code and connect MCP](docs/engine-internals.md#native-bundles).
+Native bundles need Git but no Python, uv or Go toolchain on the target host.
+The Claude Code skill installation below is separate.
+
+With a tool-capable model configured, run `scv run . --skill-mode session --lang en`.
+Tree-sitter analysis and Vectra storage finish first. Woca then loads the SCV
+skill and must call `ReadVG()` for each new document when a snapshot is available.
+It reads only the current project's `structure.vg` under `$SCV_HOME/analysis/<project>`
+or `--output-dir`. Default `complete` mode embeds a sample without tool calls.
+
+### Native quick start · v0.15.0
+
+Choose **Lite** (Go, Java, Python, JavaScript, TypeScript/TSX, Rust) or
+**Full** (Lite plus C#, Kotlin, PHP and Ruby). Download `install.sh` from
+[Releases](https://github.com/ProjAnvil/SCV/releases/tag/v0.15.0), not the skill installer at the repository root.
+
+```bash
+export SCV_HOME="$HOME/.scv-native"
+bash install.sh --online v0.15.0 lite
+# Offline alternative: transfer the archive and its .sha256 sidecar together.
+# bash install.sh --offline scv-v0.15.0-linux-amd64-offline-full.tar.gz
+export PATH="$SCV_HOME/bin:$PATH"
+scv run . --project demo
+scv query search demo main
+scv query cypher demo 'MATCH (a)-[:CALLS]->(b) RETURN a.key,b.key LIMIT 10'
+```
+
+Without a configured model, the run stops after graph generation. The same
+snapshot powers CLI and MCP queries. Static edges are evidence, not a complete
+runtime trace. Offline document generation requires a local model.
+See the [Chinese guide](docs/README_CN.md) or the [release notes](CHANGELOG.md).
 
 [![GitHub Repository](https://img.shields.io/badge/GitHub-SCV-blue.svg)](https://github.com/ProjAnvil/SCV)
 
-**SCV** provides three subcommands for comprehensive codebase management and analysis:
+The separate **SCV skill** provides these repository commands:
 
 - **scv run** - Perform deep analysis on a single codebase
 - **scv batchRun** - Batch analyze multiple codebases with parallel subagents
 - **scv gather** - Clone and manage remote Git repositories
+- **scv index** - Rebuild the analysis index
 
 ## Table of Contents
 
@@ -31,7 +64,6 @@
 - 🧭 **Deep Structural Analysis**: Extract a queryable structure graph (files, types, methods, call/import/implements edges) from Java, Python, JavaScript, TypeScript, Go, and Rust codebases
 - 🚀 **Parallel Processing**: Analyze multiple repositories simultaneously with subagents
 - ⚡ **Incremental Analysis**: Skip repos whose HEAD commit hasn't changed since last analysis
-- 🔍 **Deep Analysis Mode**: Token-efficient code exploration with [codebones](https://github.com/creynir/codebones) integration
 - 📝 **Multiple Output Formats**: README, Summary, Architecture, File Index
 - 🤖 **Auto-Pull for Remote Repos**: Always analyze the latest code
 - 🎯 **Flexible Configuration**: Support both remote and local repositories
@@ -42,15 +74,6 @@
 ### Prerequisites
 
 - **Claude Code CLI** - [Installation Guide](https://github.com/anthropics/claude-code)
-- **codebones** (optional, for deep analysis) - Token-efficient code exploration tool
-  ```bash
-  # Install via pip
-  pip install codebones
-
-  # Or install via cargo
-  cargo install codebones
-  ```
-  > codebones enables 85% token reduction during deep analysis. Without it, deep analysis falls back to standard file reading.
 
 ### Quick Install (Recommended)
 
@@ -72,24 +95,6 @@ The script will:
 - Copy the configuration file
 - Install the language-specific skill to `~/.claude/skills/scv`
 - Install the `project-analyzer` agent to `~/.claude/agents/`
-
-### Install codebones (Optional, for Deep Analysis)
-
-```bash
-# Option 1: pip
-pip install codebones
-
-# Option 2: cargo
-cargo install codebones
-
-# Verify installation
-codebones --version
-```
-
-> **What is codebones?** [codebones](https://github.com/creynir/codebones) is a CLI tool that strips code down to its structural skeleton, enabling 85% token reduction while preserving all class signatures, dependencies, and API mappings. When deep analysis is enabled, SCV uses codebones to:
-> - Generate compressed skeleton overview
-> - Fetch specific symbol implementations on-demand (`codebones get`)
-> - Search symbols and trace dependencies (`codebones search`)
 
 ### Directory Structure After Installation
 
@@ -232,7 +237,6 @@ Location: `~/.scv/config.json`
 {
   "output_dir": "~/.scv/analysis",
   "batch_size": 5,
-  "deep_analysis_enabled": false,
   "repos": [
     {
       "type": "remote",
@@ -263,16 +267,8 @@ Location: `~/.scv/config.json`
 |-------|----------|-------------|---------|
 | `output_dir` | No | Output directory for analyses | `~/.scv/analysis` |
 | `batch_size` | No | Max concurrent subagents per batch for batchRun | `5` |
-| `deep_analysis_enabled` | No | Enable deep analysis mode with [codebones](https://github.com/creynir/codebones) | `false` |
 | `parallel` | No | Parallel execution within a batch | `true` |
 | `fail_fast` | No | Stop on first error | `false` |
-
-> **Deep Analysis Mode**: When `deep_analysis_enabled` is `true`, SCV uses [codebones](https://github.com/creynir/codebones) to:
-> - Generate compressed skeleton overview (85% token reduction)
-> - Fetch specific symbol implementations on-demand (`codebones get`)
-> - Trace dependencies across the codebase (`codebones search`)
->
-> Requires codebones installed: `pip install codebones` or `cargo install codebones`
 
 **Remote Repository:**
 - `type`: `"remote"` (required)

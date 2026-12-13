@@ -75,8 +75,10 @@ if mode == "spawner":
     # died when the run was cancelled.
     import subprocess
     child = subprocess.Popen(["sleep", "60"])
-    with open(os.path.join(ad, ".stub-pids.json"), "w", encoding="utf-8") as fh:
+    record = os.path.join(ad, ".stub-pids.json")
+    with open(record + ".tmp", "w", encoding="utf-8") as fh:
         json.dump({"self": os.getpid(), "child": child.pid}, fh)
+    os.replace(record + ".tmp", record)
     time.sleep(30)
     print("{}")
     sys.exit(0)
@@ -242,6 +244,76 @@ func (f *fixture) run(ctx context.Context, req RunRequest, docs DocGenerator) (*
 // analysisDirOf returns the analysis dir a run with project name p used.
 func (f *fixture) analysisDirOf(p string) string {
 	return filepath.Join(f.scvHome, "analysis", p)
+}
+
+func TestNativePipelineWithoutLanguageToolchains(t *testing.T) {
+	f := newFixture(t, true)
+	dist := f.env.DistRoot
+	install := func(name, body string) {
+		t.Helper()
+		path := filepath.Join(dist, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("#!/bin/sh\nset -eu\n"+body), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	install("scv-perception", `test -f "$1/main.go"
+test -f "$SCV_PERCEPTION_CONFIG"
+echo '{"nodes":[{"label":"File","key":"main.go"}],"edges":[],"meta":{"languages":["go"],"structure":{"files":1,"types":0,"methods":0,"call_edges":0}}}' > "$2"`)
+	install("loader/perception-loader", `test -s "$1"
+echo snapshot > "$2"
+echo '{"nodes":1,"edges":0,"cycles":[]}'`)
+	install("graphmcp/scv-graph-mcp", `exit 0`)
+	var err error
+	f.env, err = env.Discover(env.Options{ScvHome: f.scvHome, EnvVars: []string{"SCV_PERCEPTION_ROOT=", "SCV_PERCEPTION_DIST="}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.env.Python3, f.env.Uv, f.env.Go = nil, nil, nil
+	req := RunRequest{Source: makeGitRepo(t), Project: "native", Lang: "en"}
+	gen := &fakeGen{}
+	res, err := f.run(t.Context(), req, gen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gen.summary["status"] != "ok" || gen.summary["structure_summary"] != "1 files, 0 types, 0 methods, 0 call edges (go)" ||
+		!fileExists(filepath.Join(res.OutputDir, "structure.vg")) {
+		t.Fatalf("missing graph evidence: %v", gen.summary)
+	}
+	install("loader/perception-loader", `echo broken >&2; exit 1`)
+	if _, err := f.run(t.Context(), req, nil); !errors.Is(err, ErrAnalyzerFailed) || !strings.Contains(err.Error(), "broken") {
+		t.Fatalf("loader error: %v", err)
+	}
+	install("scv-perception", `echo '{"nodes":[],"edges":[],"meta":{"structure":{"files":0}}}' > "$2"`)
+	res, err = f.run(t.Context(), req, nil)
+	if err != nil || res.Perception["reason"] != "no-supported-files" {
+		t.Fatalf("unsupported source: %v %v", res, err)
+	}
+	install("scv-perception", `echo '{}' > "$2"`)
+	if _, err := f.run(t.Context(), req, nil); !errors.Is(err, ErrAnalyzerFailed) {
+		t.Fatalf("malformed graph: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	original := f.sink
+	f.sink = func(ev job.Event) {
+		original(ev)
+		if ev.Type == job.EventStageStarted && ev.Stage == string(job.StateAnalyzing) {
+			cancel()
+		}
+	}
+	if _, err := f.run(ctx, req, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancel: %v", err)
+	}
+	findEvent(t, f.events, job.EventJobResult, string(job.StateCancelled))
+	f.sink = original
+	f.cfg.StructureAnalysisEnabled = false
+	res, err = f.run(t.Context(), req, nil)
+	if err != nil || res.SkippedReason != "disabled" || fileExists(filepath.Join(res.OutputDir, "structure.vg")) {
+		t.Fatalf("disabled run retained graph: %+v, %v", res, err)
+	}
 }
 
 // seq renders the event stream as "type:stage" pairs for golden asserts.
@@ -1427,6 +1499,20 @@ func lockOnEvent(t *testing.T, f *fixture, trigger job.Event, lockDir bool) {
 
 func TestEventLogWriteFailuresSurface(t *testing.T) {
 	src := makeGitRepo(t)
+
+	t.Run("cancel during analysis", func(t *testing.T) {
+		j, dir, err := job.Create(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tk := tierTracker{em: &emitter{j: j, dir: dir, sink: func(job.Event) {}}, open: string(job.StateAnalyzing)}
+		if err := os.Mkdir(filepath.Join(dir, "events.jsonl"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := tk.cancel(context.Canceled); err == nil || !strings.Contains(err.Error(), "emit stage_failed") {
+			t.Fatalf("lost job log failure: %v", err)
+		}
+	})
 
 	// Events file unwritable before stage_failed: the emit error wins
 	// over the semantic error.

@@ -5,13 +5,24 @@ Evaluate the SCV skills (`skills/en`, `skills/zh-cn`) and their references with
 verification plus writing review and static lint, rolled into one score.
 
 The harness is a standalone uv project that pulls the **latest local smelt**
-(`../../skillcheck`) as a path dependency:
+(`../../Smelt`) as a path dependency:
 
 ```bash
 cd eval
 uv sync                 # install smelt + openai client
 cp .env.example .env    # then fill in a real API key
 ```
+
+## Local ReadVG behavior check
+
+After `make eval-sync`, run `make eval-readvg` from the repository root with
+Go and a local Ollama serving `qwen2.5:0.5b` on port 11434. No remote model
+or judge is used. Smelt loads each full skill and asks for the first tool
+call for a document task, without naming the tool. `Read` competes with
+`ReadVG`. Only an actual zero-argument `ReadVG` call returning known edges
+and line evidence from `demo.vg` passes; text imitating a call does not.
+This one-turn probe measures routing, not document quality. The SDK tests
+exercise the full Skill → ReadVG → document loop with a scripted chat model.
 
 ## Setup
 

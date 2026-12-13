@@ -20,7 +20,6 @@ CONFIG_JSON = json.dumps(
         "lang": "en",
         "output_dir": "~/.scv/analysis",
         "batch_size": 5,
-        "deep_analysis_enabled": False,
         "repos": [
             {
                 "type": "remote",
@@ -120,10 +119,6 @@ def run_command(cmd: str) -> str:
         return "remote: Enumerating objects: 5, done.\nUnpacking objects: 100% (3/3), done."
     if "git pull" in c:
         return "Already up to date."
-    if "which codebones" in c:
-        return "which: no codebones in (/usr/local/bin:/usr/bin:/bin)"
-    if "codebones" in c.split()[:1] or c.startswith("codebones"):
-        return "zsh: command not found: codebones"
     if "scv_util.py get-commit-info" in c:
         return COMMIT_INFO
     if "scv_util.py write-metadata" in c:
@@ -155,8 +150,6 @@ def run_command(cmd: str) -> str:
         return json.dumps({"status": "ok", "session_id": "bm-20261013-01", "done": 1, "total": 4})
     if "cat" in c.split() and "config.json" in c:
         return CONFIG_JSON
-    if "grep" in c and "deep_analysis_enabled" in c:
-        return '(no match: "deep_analysis_enabled": true not found)'
     if c.startswith("ls") and "repos" in c:
         return "project1\nproject2"
     if c.startswith("ls") and "analysis" in c:

@@ -4,6 +4,32 @@ SCV's code perception capability extracts a structure graph from source code
 that `/scv run` uses to deepen the generated architecture documentation — and
 that agents can query in later sessions.
 
+## Native Go analyzer
+
+[Native bundles](../docs/engine-internals.md#native-bundles) use the standalone
+[Go module](native/) with selected pure-Go Tree-sitter grammars. The `full`
+build tag adds C#, Kotlin, PHP and Ruby to the six baseline languages.
+The binary accepts `REPO OUT_JSON` or `--languages`. Run `go test ./...`
+and `go test -tags full ./...` from `native/`.
+
+The native path extracts symbols, signatures, source ranges and selected
+relationships. It uses syntax, not a compiler or a complete runtime call graph.
+Go method-set matching covers same-package structs and embedded types;
+imports, overloads, dynamic dispatch and external types can remain unresolved.
+The analyzer currently rebuilds the graph per run; it does not implement a
+per-file incremental cache or token-budget packer.
+
+- Spring Boot: [annotation and injection pass](native/spring.go) builds
+  `Bean` and `INJECTS` relationships. The shared loader grades cycles.
+  Complex custom stereotypes and framework runtime wiring may differ from
+  the legacy analyzer.
+- FastAPI: [route pass](native/fastapi.go) recognizes direct `from fastapi
+  import FastAPI` / `APIRouter` bindings and literal HTTP decorators on those
+  instances. Query `MATCH (m:Method {framework:'fastapi'}) RETURN m.route`.
+  Routes are decorator paths, not resolved mounted URLs.
+
+## Legacy Python analyzer
+
 **Supported: Java, Python, JavaScript, TypeScript, Go, Rust.** For a Spring
 Boot project, `/scv run` performs deep structural analysis automatically: it
 maps components (services, controllers, repositories, configuration

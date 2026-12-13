@@ -37,10 +37,11 @@ type repoInfo struct {
 }
 
 type store struct {
-	dir    string
-	mu     sync.Mutex
-	files  map[string]string // repo name -> structure.vg path
-	graphs map[string]*vectra.Graph
+	dir        string
+	mu         sync.Mutex
+	files      map[string]string // repo name -> structure.vg path
+	graphs     map[string]*vectra.Graph
+	generation uint64
 }
 
 func newStore(dir string) *store {
@@ -80,6 +81,7 @@ func (s *store) graph(name string) (*vectra.Graph, error) {
 	s.mu.Lock()
 	path, known := s.files[name]
 	cached, loaded := s.graphs[name]
+	generation := s.generation
 	s.mu.Unlock()
 	if loaded && known {
 		return cached, nil
@@ -101,7 +103,9 @@ func (s *store) graph(name string) (*vectra.Graph, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	s.graphs[name] = g
+	if generation == s.generation && s.files[name] == path {
+		s.graphs[name] = g
+	}
 	s.mu.Unlock()
 	return g, nil
 }
@@ -110,14 +114,17 @@ func (s *store) list() ([]repoInfo, error) {
 	if err := s.rescan(); err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(s.files))
-	for n := range s.files {
+	s.mu.Lock()
+	files := s.files
+	s.mu.Unlock()
+	names := make([]string, 0, len(files))
+	for n := range files {
 		names = append(names, n)
 	}
 	sort.Strings(names)
 	out := make([]repoInfo, 0, len(names))
 	for _, n := range names {
-		info := repoInfo{Name: n, File: s.files[n]}
+		info := repoInfo{Name: n, File: files[n]}
 		if g, err := s.graph(n); err == nil {
 			st := g.Stats()
 			info.Nodes, info.Edges = st.Nodes, st.Edges
@@ -283,6 +290,11 @@ func (svc *service) refresh(_ context.Context, _ *mcp.CallToolRequest, _ any) (*
 	if err := svc.store.rescan(); err != nil {
 		return nil, nil, err
 	}
+	svc.store.mu.Lock()
+	defer svc.store.mu.Unlock()
+	// An analysis replaces the snapshot under the same repository name.
+	svc.store.generation++
+	clear(svc.store.graphs)
 	return nil, map[string]any{"repos": len(svc.store.files)}, nil
 }
 

@@ -15,6 +15,9 @@
 #                             CGO_ENABLED=0, linux/darwin x amd64/arm64
 #   2. scv-<ver>-<os>-<arch> — the engine binary, same platforms,
 #      statically linked (vectra is pure Go, so CGO_ENABLED=0 suffices).
+#   3. scv-<ver>-<os>-<arch>-offline-{lite,full}.tar.gz, SHA256 sidecars
+#      and install.sh. Pass --offline-only to skip the legacy runtime,
+#      standalone binaries and in-checkout mirror.
 #
 # <ver> is the first "## [vX.Y.Z]" heading in CHANGELOG.md (the head
 # section is [Unreleased] and is skipped).
@@ -37,6 +40,13 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo_root"
 
+offline_only=false
+case "$*" in
+  --offline-only) offline_only=true ;;
+  "") ;;
+  *) echo 'usage: bash scripts/pack.sh [--offline-only]' >&2; exit 2 ;;
+esac
+
 platforms=${SCV_PACK_PLATFORMS:-"linux-amd64 linux-arm64 darwin-amd64 darwin-arm64"}
 outdir=${SCV_PACK_OUT:-dist-release}
 
@@ -47,14 +57,17 @@ if [ -z "$ver" ]; then
   exit 1
 fi
 
-stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
 mkdir -p "$outdir"
+outdir_abs=$(cd "$outdir" && pwd)
+stage="$outdir_abs/.pack-$$-$RANDOM"
+mkdir -m 700 "$stage"
+trap 'rm -rf "$stage"' EXIT
+export COPYFILE_DISABLE=1
 
 # mirror_docgen writes the docgen assets mirror into <dest>/<lang>/:
 # project-analyzer.md from agents/, the *.template.md prompts flattened
 # from skills/<lang>/references/templates/ — the packed layout
-# engine/internal/docgen resolves.
+# internal/core/docgen resolves.
 mirror_docgen() {
   local dest=$1 lang
   for lang in en zh-cn; do
@@ -66,6 +79,67 @@ mirror_docgen() {
 }
 
 echo "pack: version $ver, platforms: $platforms"
+
+mirror_docgen "$stage/docgen"
+cp scripts/install.sh "$outdir_abs/install.sh"
+
+bundle="$stage/bundle"
+mkdir -p "$bundle/bin" "$bundle/perception/dist"
+cp -R "$stage/docgen" "$bundle/perception/"
+pack_offline() {
+  local archive="scv-$ver-$platform-offline-$1.tar.gz"
+  shift
+  (
+    cd perception/native
+    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+      go build "$@" -o "$bundle/perception/dist/scv-perception" .
+  )
+  (
+    cd "$bundle"
+    tar -czf "$stage/$archive" bin/scv perception/dist/scv-perception \
+      perception/dist/loader/perception-loader perception/dist/graphmcp/scv-graph-mcp \
+      perception/docgen/{en,zh-cn}/{project-analyzer.md,*.template.md}
+    cd "$stage"
+    if command -v sha256sum >/dev/null; then
+      sha256sum "$archive" > "$archive.sha256"
+    else
+      shasum -a 256 "$archive" > "$archive.sha256"
+    fi
+    mv "$archive" "$archive.sha256" "$outdir_abs/"
+  )
+}
+
+# Prebuilt loader/graphmcp pairs and the engine binaries, one per
+# platform. -o paths are absolute so `go build -C` directory changes
+# cannot reinterpret them.
+for platform in $platforms; do
+  case "$platform" in
+    linux-amd64|linux-arm64|darwin-amd64|darwin-arm64) ;;
+    *) echo "Unsupported platform: $platform" >&2; exit 1 ;;
+  esac
+  os=${platform%-*}
+  arch=${platform#*-}
+  pair="$stage/dist/$platform"
+  mkdir -p "$pair/loader" "$pair/graphmcp"
+  echo "pack: building dist/$platform pair"
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+    go build -C perception/loader -o "$pair/loader/perception-loader" .
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+    go build -C perception/graphmcp -o "$pair/graphmcp/scv-graph-mcp" .
+  echo "pack: building scv-$ver-$os-$arch"
+  # -X stamps the CHANGELOG-derived version over main.engineVersion's
+  # "dev" fallback, so `scv --version` on a shipped binary reports the
+  # same version its artifact name carries.
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+    go build -ldflags "-X main.engineVersion=$ver" \
+    -o "$bundle/bin/scv" ./cmd/scv
+  if ! $offline_only; then cp "$bundle/bin/scv" "$outdir_abs/scv-$ver-$platform"; fi
+  cp -R "$pair/." "$bundle/perception/dist/"
+  pack_offline lite
+  pack_offline full -tags full
+done
+echo "pack: wrote offline bundles and install.sh in $outdir/"
+if $offline_only; then exit 0; fi
 
 # Stage the whitelisted runtime sources (exclusion by construction:
 # every entry below is an explicit whitelist pick).
@@ -83,30 +157,6 @@ for manifest in perception/adapters/*/MANIFEST.json; do
   adapter=$(basename "$(dirname "$manifest")")
   mkdir -p "$stage/adapters/$adapter"
   cp "$manifest" "$stage/adapters/$adapter/MANIFEST.json"
-done
-mirror_docgen "$stage/docgen"
-
-# Prebuilt loader/graphmcp pairs and the engine binaries, one per
-# platform. -o paths are absolute so `go build -C` directory changes
-# cannot reinterpret them.
-stage_abs=$(cd "$stage" && pwd)
-outdir_abs=$(cd "$outdir" && pwd)
-for platform in $platforms; do
-  os=${platform%-*}
-  arch=${platform#*-}
-  mkdir -p "$stage_abs/dist/$platform/loader" "$stage_abs/dist/$platform/graphmcp"
-  echo "pack: building dist/$platform pair"
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-    go build -C perception/loader -o "$stage_abs/dist/$platform/loader/perception-loader" .
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-    go build -C perception/graphmcp -o "$stage_abs/dist/$platform/graphmcp/scv-graph-mcp" .
-  echo "pack: building scv-$ver-$os-$arch"
-  # -X stamps the CHANGELOG-derived version over main.engineVersion's
-  # "dev" fallback, so `scv --version` on a shipped binary reports the
-  # same version its artifact name carries.
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-    go build -ldflags "-X main.engineVersion=$ver" \
-    -o "$outdir_abs/scv-$ver-$os-$arch" ./cmd/scv
 done
 
 # The runtime tarball is cut from the staged whitelist (explicit

@@ -2,6 +2,8 @@ package docgen
 
 import (
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -57,6 +59,105 @@ func agentHarness(t *testing.T, mutate func(*Generator)) (*harness, *fakeInvoker
 		mutate(h.gen)
 	}
 	return h, invoker
+}
+
+func TestAgentUsesSiblingGraphForEveryDocument(t *testing.T) {
+	h, inv := agentHarness(t, nil)
+	for dst, src := range map[string]string{"structure.json": "demo-structure.json", "structure.vg": "demo.vg"} {
+		data, err := os.ReadFile(filepath.Join("..", "query", "testdata", src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dst == "structure.json" {
+			// Relationships must come from the snapshot, not a JSON edge echo.
+			var nodes struct {
+				Nodes jsontext.Value `json:"nodes"`
+			}
+			if err := json.Unmarshal(data, &nodes); err != nil {
+				t.Fatal(err)
+			}
+			data, err = json.Marshal(nodes)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(h.analysisDir, dst), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.run(t); err != nil {
+		t.Fatal(err)
+	}
+	if len(inv.calls) != 4 {
+		t.Fatalf("calls: %d", len(inv.calls))
+	}
+	for _, call := range inv.calls {
+		text := lcmessages.Text(call[0])
+		for _, want := range []string{"structure.vg", "INJECTS", "IMPLEMENTS", "CALLS", "OrderController#place", "OrderStore#save", "line=42"} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("missing %s in %s", want, text)
+			}
+		}
+	}
+}
+
+func TestBoundedSourceEvidenceWithoutSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	var nodes []map[string]any
+	for i := range 8 {
+		name := fmt.Sprintf("file%d.go", i)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(fmt.Sprintf("package example%d", i)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		nodes = append(nodes, map[string]any{"label": "File", "key": "file:" + name, "props": map[string]any{"path": name, "line": 1}})
+	}
+	nodes = append(nodes, map[string]any{"label": "Method", "key": "fn:huge", "props": map[string]any{"signature": strings.Repeat("x", 4096)}})
+	path := filepath.Join(dir, "structure.json")
+	data, err := json.Marshal(map[string]any{"nodes": nodes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	text, err := StructureEvidence(t.Context(), dir, path)
+	if err != nil || strings.Count(text, "package example") != 6 || strings.Contains(text, "fn:huge") || !strings.Contains(text, "rows omitted") {
+		t.Fatalf("unexpected sample: %v %s", err, text)
+	}
+}
+
+func TestStaleGraphIsNotPresentedAsEvidence(t *testing.T) {
+	h, inv := agentHarness(t, nil)
+	graph, err := os.ReadFile(filepath.Join("..", "query", "testdata", "demo.vg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.analysisDir, "structure.vg"), graph, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.structureJSON, []byte(`{"nodes":[{"label":"File","key":"file:other.go"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.run(t); err == nil || !strings.Contains(err.Error(), "structure.vg") || len(inv.calls) != 0 {
+		t.Fatalf("err=%v calls=%d", err, len(inv.calls))
+	}
+}
+
+func TestCorruptEvidenceStopsBeforeModel(t *testing.T) {
+	for _, name := range []string{"structure.json", "structure.vg"} {
+		t.Run(name, func(t *testing.T) {
+			h, inv := agentHarness(t, nil)
+			if err := os.WriteFile(h.structureJSON, []byte(`{"nodes":[{"key":"file:a.go","label":"File"}]}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(h.analysisDir, name), []byte("corrupt"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.run(t); err == nil || !strings.Contains(err.Error(), name) || len(inv.calls) != 0 {
+				t.Fatalf("err=%v calls=%d", err, len(inv.calls))
+			}
+		})
+	}
 }
 
 // TestAgentGenerateHappyPath checks the full agent-mode contract: four

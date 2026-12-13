@@ -858,13 +858,13 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "smelt", extras = ["langchain-anthropic", "openai"], directory = "../../skillcheck" },
+    { name = "smelt", extras = ["langchain-anthropic", "openai"], directory = "../../Smelt" },
 ]
 
 [[package]]
 name = "smelt"
-version = "0.6.0"
-source = { directory = "../../skillcheck" }
+version = "0.7.0"
+source = { directory = "../../Smelt" }
 dependencies = [
     { name = "markdown-it-py" },
 ]

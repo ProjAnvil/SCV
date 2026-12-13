@@ -9,4 +9,4 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-smelt = { path = "../../skillcheck" }
+smelt = { path = "../../Smelt" }

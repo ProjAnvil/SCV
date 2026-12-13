@@ -85,6 +85,7 @@ func envJSON(snapshot *env.Env, gate env.GateResult) map[string]any {
 			"java":    toolJSON(snapshot.Java),
 		},
 		"prebuilt": map[string]any{
+			"native":   snapshot.NativeAnalyzer != "",
 			"loader":   snapshot.PrebuiltLoader,
 			"graphmcp": snapshot.PrebuiltGraphMCP,
 		},
@@ -117,6 +118,7 @@ func printEnvText(snapshot *env.Env, gate env.GateResult) {
 	} {
 		fmt.Printf("%s: %s\n", entry.name, toolLine(entry.tool))
 	}
+	fmt.Printf("native analyzer:    %t\n", snapshot.NativeAnalyzer != "")
 	fmt.Printf("prebuilt loader:    %t\n", snapshot.PrebuiltLoader)
 	fmt.Printf("prebuilt graphmcp:  %t\n", snapshot.PrebuiltGraphMCP)
 	if items := append(gate.Blocking, gate.Degrading...); len(items) > 0 {

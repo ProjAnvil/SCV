@@ -1,6 +1,7 @@
 # scv batchRun - Batch Parallel Analysis
 
-Batch analyze multiple repositories using parallel `project-analyzer` subagents.
+Repositories can run in parallel. Within each repository, parse source with
+Tree-sitter, save `structure.vg`, then use that repository's graph to write the four documents.
 
 ---
 
@@ -222,7 +223,9 @@ Agent(
   subagent_type="project-analyzer",
   description="Analyze {repo['project_name']}",
   prompt="""
-  Analyze the codebase and generate documentation.
+  Complete the structural analysis from run Step 5 for this repository
+  before drafting. Save structure.vg in its output directory. Use ReadVG()
+  when available and verify against source. Never reuse another repository's graph.
 
   Input Parameters:
   - Project Path: {repo['local_path']}

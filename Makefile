@@ -12,10 +12,13 @@ LANGS         ?= all
 COMPARE_LANG  ?= en
 OLD_TAG       ?= baseline
 
-.PHONY: eval-sync eval-smoke eval-lint eval-run eval-compare eval-clean
+.PHONY: eval-sync eval-smoke eval-lint eval-run eval-compare eval-clean eval-readvg
 
-eval-sync: ## install eval deps (smelt via path from ../skillcheck)
+eval-sync: ## install eval deps (smelt via path from ../Smelt)
 	cd $(EVAL_DIR) && uv sync
+
+eval-readvg: ## bilingual Smelt routing check with local Ollama and a real Vectra snapshot
+	cd $(EVAL_DIR) && uv run --no-sync python verify_readvg.py
 
 eval-smoke: ## one cheap LLM call to verify eval/.env credentials
 	cd $(EVAL_DIR) && uv run python smoke_env.py

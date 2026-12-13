@@ -1,14 +1,44 @@
 # SCV - Source Code Vault
 
-> 专为 Claude Code 设计的强大代码库管理和分析工具
+> SCV 将源码解析为结构图，供 LLM 生成四类文档，并通过 MCP 提供图查询。
+
+**Go CLI**：[在线与离线安装、分析和 MCP 接入](engine-internals.md#native-bundles)。
+原生版需要 Git，无需安装 Python、uv 或 Go。Lite 覆盖 Go、Java、Python、
+JavaScript、TypeScript、Rust；Full 另含 C#、Kotlin、PHP、Ruby。分析本地仓库和查询
+无需联网；完全离线生成文档需配置本地模型。
+
+配置支持工具调用的模型后，运行 `scv run . --skill-mode session --lang zh`。
+SCV 先用 Tree-sitter 解析，再把图保存到 `$SCV_HOME/analysis/<project>/structure.vg`
+（或 `--output-dir` 指定的目录）。有快照时，Woca 加载中文技能，每篇新文档都必须
+成功调用 `ReadVG()` 读取当前仓库的关系样本。默认 `complete` 模式直接附带样本，不调用工具。
+
+### 原生版快速开始 · v0.15.0
+
+从[发布页](https://github.com/ProjAnvil/SCV/releases/tag/v0.15.0)下载 `install.sh`，
+不要使用仓库根目录中用于安装技能的同名脚本。
+
+```bash
+export SCV_HOME="$HOME/.scv-native"
+bash install.sh --online v0.15.0 lite
+# 离线安装时，将压缩包与同名 .sha256 文件放在一起，改用以下命令：
+# bash install.sh --offline scv-v0.15.0-linux-amd64-offline-full.tar.gz
+export PATH="$SCV_HOME/bin:$PATH"
+scv run . --project demo
+scv query search demo main
+scv query cypher demo 'MATCH (a)-[:CALLS]->(b) RETURN a.key,b.key LIMIT 10'
+```
+
+未配置模型时只生成图。CLI 和 MCP 查询同一份快照。静态分析可能漏掉动态调用，
+不能代替运行时追踪。下文介绍独立的 Claude Code 技能。
 
 [![GitHub Repository](https://img.shields.io/badge/GitHub-SCV-blue.svg)](https://github.com/ProjAnvil/SCV)
 
-**SCV** 提供三个子命令用于全面的代码库管理和分析：
+**SCV 技能**提供以下仓库管理与分析命令：
 
 - **scv run** - 对单个代码库进行深度分析
 - **scv batchRun** - 批量分析多个代码库（使用 subagent 并行执行）
 - **scv gather** - 克隆和管理远程 Git 仓库
+- **scv index** - 重建分析索引
 
 ## 📖 语言 / Language
 
@@ -35,7 +65,6 @@
 - 📊 **深度代码分析**：为任何代码库生成全面的文档
 - 🚀 **并行处理**：使用 subagent 同时分析多个仓库（最大并发 5 个）
 - ⚡ **增量分析**：自动跳过 HEAD commit 未变化的仓库，无需重复分析
-- 🔍 **深度分析模式**：集成 [codebones](https://github.com/creynir/codebones) 实现 token 高效的代码探索
 - 📝 **多种输出格式**：README、摘要、架构、文件索引
 - 🤖 **远程仓库自动拉取**：始终分析最新代码
 - 🎯 **灵活配置**：支持远程和本地仓库
@@ -46,8 +75,6 @@
 ### 前置要求
 
 - **Claude Code CLI** - [安装指南](https://github.com/anthropics/claude-code)
-- **codebones**（可选，用于深度分析）- Token 高效的代码探索工具
-  > codebones 可在深度分析时实现 85% token 压缩。未安装时，深度分析将回退到标准文件读取。
 
 ### 快速安装（推荐）
 
@@ -69,24 +96,6 @@
 - 复制配置文件
 - 安装所选语言的 skill 到 `~/.claude/skills/scv`
 - 安装 `project-analyzer` agent 到 `~/.claude/agents/`
-
-### 安装 codebones（可选，用于深度分析）
-
-```bash
-# 方式 1: pip
-pip install codebones
-
-# 方式 2: cargo
-cargo install codebones
-
-# 验证安装
-codebones --version
-```
-
-> **什么是 codebones？** [codebones](https://github.com/creynir/codebones) 是一个 CLI 工具，可将代码精简为结构骨架，实现 85% token 压缩同时保留所有类签名、依赖关系和 API 映射。启用深度分析时，SCV 使用 codebones：
-> - 生成压缩的骨架概览
-> - 按需获取特定符号的完整实现（`codebones get`）
-> - 搜索符号并追踪依赖（`codebones search`）
 
 ### 安装后目录结构
 
@@ -229,7 +238,6 @@ open ~/.scv/analysis/project/README.md
 {
   "output_dir": "~/.scv/analysis",
   "batch_size": 5,
-  "deep_analysis_enabled": false,
   "repos": [
     {
       "type": "remote",
@@ -260,16 +268,8 @@ open ~/.scv/analysis/project/README.md
 |------|------|------|--------|
 | `output_dir` | 否 | 所有分析的输出目录 | `~/.scv/analysis` |
 | `batch_size` | 否 | batchRun 每批最大并发 subagent 数 | `5` |
-| `deep_analysis_enabled` | 否 | 启用深度分析模式（集成 [codebones](https://github.com/creynir/codebones)） | `false` |
 | `parallel` | 否 | 批内并行执行 | `true` |
 | `fail_fast` | 否 | 遇到错误停止 | `false` |
-
-> **深度分析模式**：当 `deep_analysis_enabled` 为 `true` 时，SCV 使用 [codebones](https://github.com/creynir/codebones) 实现：
-> - 生成压缩的骨架概览（85% token 压缩）
-> - 按需获取特定符号的完整实现（`codebones get`）
-> - 追踪代码库中的依赖关系（`codebones search`）
->
-> 需要先安装 codebones：`pip install codebones` 或 `cargo install codebones`
 
 **远程仓库字段：**
 - `type`: `"remote"` (必需)

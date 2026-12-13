@@ -18,11 +18,10 @@ const (
 	SeverityDegrading = "degrading"
 	SeverityNone      = "none"
 
-	CapabilityRun          = "run"
-	CapabilityStructure    = "structure"
-	CapabilityQuery        = "query"
-	CapabilityDocGen       = "docgen"
-	CapabilityDeepAnalysis = "deep-analysis"
+	CapabilityRun       = "run"
+	CapabilityStructure = "structure"
+	CapabilityQuery     = "query"
+	CapabilityDocGen    = "docgen"
 )
 
 // Item is one entry in the uniform diagnostics schema.
@@ -56,31 +55,30 @@ type GateResult struct {
 // `degraded` event.
 //
 // Blocking:
-//   - python3 (the orchestrator runs perceive.py — always needed);
+//   - python3 and uv for the legacy Python runtime only;
 //   - git — controller ruling on the spec's "when repo verbs are
 //     needed": every run mode prepares a repo (clone/link), so git is
 //     blocking whenever ANY mode flag is set; a zero Mode runs nothing
 //     and needs no repo verbs;
 //   - perception root (the runtime must exist before any work starts);
-//   - uv when Mode.Structure (structure output is expected).
+//   - the matching loader for native structure analysis.
 //
 // Degrading:
 //   - go toolchain and prebuilt loader both absent — the query tier is
 //     turned off. Controller ruling: this item fires regardless of mode
 //     (the brief qualifies uv and docgen with mode flags and leaves the
-//     go rule unqualified, like deep-analysis below). Only the loader
+//     go rule unqualified). Only the loader
 //     matters here: it produces the structure.vg the query tier
 //     consumes, while the graphmcp binary serves external MCP consumers
 //     (spec section 12, binary-OR-toolchain);
-//   - llm unconfigured with Mode.DocGen — docgen is turned off;
-//   - deep_analysis_enabled — unsupported in engine v1, regardless of
-//     mode.
+//   - llm unconfigured with Mode.DocGen — docgen is turned off.
 //
 // A nil cfg behaves as zero config (structure-only defaults).
 func (e *Env) Gate(m Mode, cfg *config.Config) GateResult {
 	var result GateResult
 
-	if toolMissing(e.Python3) {
+	native := e.NativeAnalyzer != ""
+	if !native && toolMissing(e.Python3) {
 		result.Blocking = append(result.Blocking, blockingItem("python3", CapabilityRun,
 			"install python3 (3.9 or newer) — the orchestrator runs perceive.py"))
 	}
@@ -92,22 +90,22 @@ func (e *Env) Gate(m Mode, cfg *config.Config) GateResult {
 		result.Blocking = append(result.Blocking, blockingItem("perception-root", CapabilityRun,
 			"set SCV_PERCEPTION_ROOT or install the perception runtime under the scv home"))
 	}
-	if m.Structure && toolMissing(e.Uv) {
+	if !native && m.Structure && toolMissing(e.Uv) {
 		result.Blocking = append(result.Blocking, blockingItem("uv", CapabilityStructure,
 			"install uv — https://docs.astral.sh/uv/"))
 	}
 
-	if toolMissing(e.Go) && !e.PrebuiltLoader {
+	if native && m.Structure && !e.PrebuiltLoader {
+		result.Blocking = append(result.Blocking, blockingItem("loader", CapabilityQuery,
+			"reinstall the native bundle with perception-loader"))
+	}
+	if !native && toolMissing(e.Go) && !e.PrebuiltLoader {
 		result.Degrading = append(result.Degrading, degradingItem("go", CapabilityQuery,
 			"install Go 1.27+ or ship the prebuilt dist binaries"))
 	}
 	if m.DocGen && (cfg == nil || cfg.LLM == nil) {
 		result.Degrading = append(result.Degrading, degradingItem("docgen-unconfigured", CapabilityDocGen,
 			"add an llm section to the config to enable document generation"))
-	}
-	if cfg != nil && cfg.DeepAnalysisEnabled {
-		result.Degrading = append(result.Degrading, degradingItem("deep-analysis-unsupported", CapabilityDeepAnalysis,
-			"deep analysis is not supported in engine v1; disable deep_analysis_enabled"))
 	}
 
 	return result

@@ -2,19 +2,73 @@
 
 > 注：2026-12-11 起 `engine/` 已并入根 module。下文路径按旧布局书写：`internal/` 现为 `internal/core/`，`engine/tests` 现为 `tests`。
 
-The SCV engine is a **one-shot Go control plane over the Python perception
-toolchain**: the `scv` binary drives `perceive.py` (structure analysis via
-the uv-run analyzer, the loader/graphmcp dist) through a frozen pipeline —
-checking → preparing → skip-check → perceive → generating → finalizing —
-with every stage transition recorded as a durable, machine-readable event.
-Hosts that need progress streams, typed failures, job records, and queries
-consume the engine; the Python side stays the data plane and never changes.
+## Native bundles
+
+SCV uses one pipeline for the CLI and SDK: checking → preparing → skip-check →
+perception → generating → finalizing. Each transition produces a durable job
+event. A native installation runs the Go Tree-sitter analyzer, then the Go
+Vectra loader. Without `perception/dist/scv-perception`, SCV uses the legacy
+Python runtime described below. Native failures do not trigger a Python retry.
+
+| Variant | Compiled languages |
+|---|---|
+| offline-lite | Go, Java, JavaScript, TypeScript (including TSX), Python, Rust |
+| offline-full | Lite plus C#, Kotlin, PHP, Ruby |
+
+Release CI builds separate archives for Linux and macOS, each on amd64 and
+arm64. Use the **release** `install.sh` (in a checkout: `scripts/install.sh`,
+not the root skill installer). Choose a release containing the new archives.
+Install in a fresh `SCV_HOME` rather than over a legacy symlink layout.
+
+```bash
+export SCV_HOME="$HOME/.scv-native"
+# Online: explicitly download a matching complete package and its checksum.
+bash install.sh --online "$TAG" full
+# OR offline: transfer install.sh, the archive and its adjacent .sha256 file.
+bash install.sh --offline "scv-$TAG-linux-amd64-offline-lite.tar.gz"
+export PATH="$SCV_HOME/bin:$PATH"
+scv env
+scv languages
+scv run /path/to/checkout --project demo --lang en
+scv query search demo Create
+scv query source demo '<key printed by search>' --root /path/to/checkout
+scv query cypher demo 'MATCH (a)-[:CALLS]->(b) RETURN a.key, b.key LIMIT 10'
+claude mcp add scv-graph -- "$SCV_HOME/perception/dist/graphmcp/scv-graph-mcp" -analysis-dir "$SCV_HOME/analysis"
+```
+
+The installer checks SHA-256 for integrity; obtain the installer and checksums
+from a trusted source. The online mode downloads a bundle, not separate
+grammars. Local analysis needs Git, but not Go, Python, uv or a network.
+Keep the model unconfigured for graph-only use. For fully offline generation
+configure a local LLM command or local model endpoint and use a local checkout.
+`SCV_NO_DOTENV=1` disables automatic loading of a parent `.env`.
+
+An omitted `structure_languages` uses all bundled languages for `scv run`.
+An explicit allowlist (including the six-language example config) limits Full
+too. Use `--languages go,python` or `--extensions springboot,fastapi` for a
+single native run. Set `structure_extensions: []` in JSON to disable framework
+enrichment. Use `--force` after changing variants or filters if using
+`--skip-unchanged`. No model is invoked for a run without supported files.
+
+The analyzer emits `structure.json`; the loader seals `structure.vg`.
+With an LLM configured, the same bounded symbol skeleton, graph relationships
+and source excerpts supplement each document prompt. The model writes
+`README.md`, `SUMMARY.md`, `ARCHITECTURE.md` and `FILE_INDEX.md` directly.
+Source excerpts may go to the configured model; use a local model for private
+code. MCP exposes `repos`, `cypher`, node lookup, `impact` and `refresh`.
+Call `refresh` after reanalysis to invalidate cached graphs. Source retrieval
+is CLI-only and rejects changed files using the indexed SHA-256 and byte range.
+
+For a local build use `bash scripts/pack.sh --offline-only`. To validate a
+host-matching installation run
+`SCV_NATIVE_HOME="$SCV_HOME" go test -tags native_e2e ./tests -run TestNativeBundle -count=1`.
+This uses a fake model command and a real MCP stdio client exchange.
 
 Layout of this module: `cmd/scv` (CLI), `internal/` (config, env + gate,
 job, repo, run, docgen, query), `supervisor` (embedding façade),
 `examples/fiber`, `tests/` (integration suite — see `tests/README.md`).
 
-## Install
+## Legacy Python runtime installation
 
 Prerequisites on the host: **uv**, **python3** (3.9+), **git**. **Go is
 optional** — see the no-Go-host story below. Everything else (tree-sitter

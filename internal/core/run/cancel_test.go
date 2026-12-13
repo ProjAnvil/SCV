@@ -27,8 +27,9 @@ if os.environ.get("LEADER_IGNORE_TERM") == "1":
     import signal
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 child = subprocess.Popen(["sleep", "60"])
-with open(sys.argv[1], "w") as fh:
+with open(sys.argv[1] + ".tmp", "w") as fh:
     json.dump({"self": os.getpid(), "child": child.pid}, fh)
+os.replace(sys.argv[1] + ".tmp", sys.argv[1])
 time.sleep(30)
 `
 

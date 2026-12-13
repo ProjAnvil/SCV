@@ -3,6 +3,9 @@ package scvsdk
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -47,8 +50,35 @@ func TestNewRejectsIncompleteConfig(t *testing.T) {
 	}
 }
 
+func TestNativeCapabilitiesWithPackedAssets(t *testing.T) {
+	t.Setenv("SCV_PERCEPTION_ROOT", "")
+	t.Setenv("SCV_PERCEPTION_DIST", "")
+	t.Setenv(EnvDocgenAssets, "")
+	c, home := testClient(t)
+	dist := filepath.Join(home, "perception", "dist")
+	if err := os.MkdirAll(dist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	native := filepath.Join(dist, "scv-perception")
+	if err := os.WriteFile(native, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeAssets(t, filepath.Join(home, "perception", "docgen"), "en")
+	t.Setenv("PATH", dist)
+	cap, err := c.Capabilities(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := strings.Join(cap.Notes, " ")
+	if !cap.AssetsReady || cap.Python3 || cap.NativeAnalyzer != native || cap.Languages.Runtime != native ||
+		!strings.Contains(cap.Languages.Note, "native") || !strings.Contains(notes, "Python and uv are not required") {
+		t.Fatalf("native capabilities: %+v", cap)
+	}
+}
+
 func TestClientCapabilities(t *testing.T) {
 	c, _ := testClient(t)
+	c.cfg.Lang = "missing-locale" // Keep the checkout fallback out of in-repo test homes.
 	cap, err := c.Capabilities(context.Background())
 	if err != nil {
 		t.Fatalf("Capabilities: %v", err)

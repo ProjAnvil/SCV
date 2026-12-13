@@ -208,7 +208,11 @@ func (g *Generator) Generate(ctx context.Context, repoPath, analysisDir, structu
 	if err != nil {
 		return nil, fmt.Errorf("docgen: read project-analyzer: %w", err)
 	}
-	summaryText := renderSummary(summary)
+	evidence, err := StructureEvidence(ctx, repoPath, structureJSONPath)
+	if err != nil {
+		return nil, err
+	}
+	summaryText := renderSummary(summary) + evidence
 
 	docs := make([]string, 0, len(docSlugs))
 	for _, slug := range docSlugs {

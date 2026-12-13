@@ -1,6 +1,6 @@
 """Sandboxed tool implementations for the project-analyzer agent eval.
 
-The tools mirror the agent's frontmatter allowlist (Read/Write/Glob/Grep/Bash/LSP)
+The tools mirror the agent's frontmatter allowlist (Read/Write/Glob/Grep/ReadVG/LSP)
 and operate on the real filesystem under the smelt sandbox cwd, where
 ``context(files=...)`` fixtures are materialized. Writes are recorded in
 ``WRITES`` so tests can inspect generated documents.
@@ -11,7 +11,7 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
-import subprocess
+import json
 from pathlib import Path
 
 from smelt import tool
@@ -71,24 +71,10 @@ def Write(file_path: str, content: str) -> str:
     return f"wrote {len(content)} chars to {file_path}"
 
 
-_CODEBONES_SAMPLE = '''symbol OrderService (services/order.py)
-  deps: UserService, InventoryService
-  methods:
-    create_order(customer, items) -> validates via UserService.check_customer,
-      reserves stock via InventoryService.reserve_stock
-'''
-
-
 @tool
-def Bash(command: str) -> str:
-    """Run a shell command (codebones CLI available for deep analysis)"""
-    if command.strip().startswith("codebones get"):
-        return _CODEBONES_SAMPLE
-    if command.strip().startswith("codebones search"):
-        return "OrderService services/order.py\nUserService services/user.py"
-    if command.strip().startswith("codebones"):
-        return "codebones: unknown subcommand"
-    return f"command not available in sandbox: {command}"
+def ReadVG() -> str:
+    """Return relationships from the mini-orders fixture for the simulated agent."""
+    return json.dumps(json.loads((_root() / "structure.json").read_text())["edges"])
 
 
 @tool
@@ -99,4 +85,4 @@ def LSP(operation: str, symbol: str = "") -> str:
 
 def scv_agent_tools():
     """The tool set handed to evaluate_agent (frontmatter filters as needed)."""
-    return [Glob, Grep, Read, Write, Bash, LSP]
+    return [Glob, Grep, Read, Write, ReadVG, LSP]

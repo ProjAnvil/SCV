@@ -43,6 +43,30 @@ func buildBetaVG(t *testing.T, path string) {
 	}
 }
 
+func TestRefreshReplacesCachedSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "app"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "app", "structure.vg")
+	buildVG(t, path)
+	svc := &service{store: newStore(dir)}
+	if _, err := svc.store.graph("app"); err != nil {
+		t.Fatal(err)
+	}
+	buildBetaVG(t, path)
+	if _, _, err := svc.refresh(t.Context(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	g, err := svc.store.graph("app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Stats().Nodes != 1 {
+		t.Fatalf("still serving previous run: %v", g.Stats())
+	}
+}
+
 func TestStoreListAndCypher(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "alpha"), 0o755)

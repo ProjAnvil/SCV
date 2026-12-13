@@ -2,6 +2,7 @@ package scvsdk
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,93 @@ import (
 	"github.com/projanvil/scv/internal/core/kit"
 	wocaengine "github.com/projanvil/woca/engine"
 )
+
+type graphModel struct {
+	fakeChatModel
+	skip    bool
+	heading string
+}
+
+func (m graphModel) BindTools(_ []cortools.Tool) (language.ChatModel, error) { return m, nil }
+func (m graphModel) Capabilities() language.ChatModelCapabilities {
+	return language.ChatModelCapabilities{ToolCalling: true}
+}
+func (m graphModel) Stream(_ context.Context, msgs []lcmessages.Message, _ ...runnables.Option) (runnables.Stream[lcmessages.Message], error) {
+	if m.skip {
+		return &fakeStream{msg: lcmessages.AI("# Unverified")}, nil
+	}
+	call := lcmessages.ToolCall{ID: "skill", Name: "Skill", Args: map[string]any{"skill": "scv"}}
+	for _, msg := range msgs {
+		if msg.Role != lcmessages.RoleTool {
+			continue
+		}
+		if msg.ToolCallID == "graph" {
+			return &fakeStream{msg: lcmessages.AI("# Result\n" + msg.Content)}, nil
+		}
+		if !strings.Contains(msg.Content, m.heading) || !strings.Contains(msg.Content, "ReadVG()") ||
+			!strings.Contains(msg.Content, "structure.vg") {
+			return nil, fmt.Errorf("unexpected skill response: %.100s", msg.Content)
+		}
+		call = lcmessages.ToolCall{ID: "graph", Name: "ReadVG", Args: map[string]any{}}
+	}
+	return &fakeStream{msg: lcmessages.Message{Role: lcmessages.RoleAI, ToolCalls: []lcmessages.ToolCall{
+		call,
+	}}}, nil
+}
+
+func TestSessionReadsCurrentVGForEveryDocument(t *testing.T) {
+	for _, lang := range []string{"en", "zh"} {
+		t.Run(lang, func(t *testing.T) {
+			k, err := kit.Load(kitLang(lang), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, section, ok := strings.CutLast(k.Skill, "\n## ")
+			if !ok {
+				t.Fatal("missing document task section")
+			}
+			heading, _, _ := strings.Cut(section, "\n")
+			testSessionGraph(t, lang, heading)
+		})
+	}
+}
+
+func testSessionGraph(t *testing.T, lang, heading string) {
+	root, dir := t.TempDir(), t.TempDir()
+	writeAssets(t, root, lang)
+	path := filepath.Join(dir, "structure.json")
+	for dst, src := range map[string]string{"structure.json": "demo-structure.json", "structure.vg": "demo.vg"} {
+		data, err := os.ReadFile(filepath.Join("..", "query", "testdata", src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, dst), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inv, err := newSkillSessionInvoker(Config{Provider: "openai", Model: "test", APIKey: "local", SkillRoot: t.TempDir(), Lang: lang})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := testGenerator(inv, root, false)
+	gen.skillMode = SkillModeSession
+	gen.lang = lang
+	inv.opts = append(inv.opts, wocaengine.WithChatModel(graphModel{heading: heading}))
+	paths, err := gen.Generate(t.Context(), root, dir, path, nil, nil)
+	if err != nil || len(paths) != 4 {
+		t.Fatalf("documents: %v, %v", paths, err)
+	}
+	for _, p := range paths {
+		body, err := os.ReadFile(p)
+		if err != nil || !strings.Contains(string(body), "CALLS") {
+			t.Fatalf("%s: missing tool result: %s, %v", p, body, err)
+		}
+	}
+	inv.opts = append(inv.opts, wocaengine.WithChatModel(graphModel{skip: true}))
+	if _, err := gen.Generate(t.Context(), root, dir, path, nil, nil); err == nil || !strings.Contains(err.Error(), "ReadVG") {
+		t.Fatalf("accepted skipped graph read: %v", err)
+	}
+}
 
 func TestSystemPromptForMode(t *testing.T) {
 	if got := SystemPromptForMode(SkillModeComplete); got != documentSystemPrompt {
@@ -254,5 +342,21 @@ func TestKitLangMapping(t *testing.T) {
 		if got := kitLang(in); got != want {
 			t.Fatalf("kitLang(%q) = %q, want %q", in, got, want)
 		}
+
+	}
+}
+
+func TestSessionKitFollowsDocumentLanguage(t *testing.T) {
+	cfg := Config{Provider: "openai", Model: "test", APIKey: "local", SkillMode: SkillModeSession, Lang: "en", SkillRoot: t.TempDir()}
+	if _, err := NewDocGenerator(cfg, "zh"); err != nil {
+		t.Fatal(err)
+	}
+	want, err := kit.Load("zh-cn", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(SkillLayout(cfg.SkillRoot), "SKILL.md"))
+	if err != nil || string(body) != want.Skill {
+		t.Fatalf("expected Chinese skill, err=%v", err)
 	}
 }

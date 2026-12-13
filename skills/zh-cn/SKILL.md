@@ -5,7 +5,9 @@ description: SCV (Source Code Vault) - 代码仓库深度分析工具。子命�
 
 # SCV - Source Code Vault
 
-代码仓库深度分析工具，生成结构化项目文档。
+SCV 对每个仓库按顺序执行：用 Tree-sitter 解析源码 → 将代码关系保存为 Vectra 图
+`structure.vg` → 读取关系图并核对源码，生成四篇文档。单仓库 `run` 和
+`batchRun` 中的每个仓库都遵循这个顺序。
 
 ## 命令解析
 
@@ -42,8 +44,7 @@ description: SCV (Source Code Vault) - 代码仓库深度分析工具。子命�
 
 ## 快速参考
 
-- `run <path|url>` — 准备 `~/.scv` 目录 → 远程/本地 git 仓库克隆到 `~/.scv/repos/`（非 git 目录原地分析）→ 通过 `scv_util.py` 获取 commit 信息 → 启动 `project-analyzer` subagent → 写元数据 → 更新索引 → 完成报告。
-- `run（代码感知）` — 对已支持的框架，深度结构分析在 `run` 内自动执行，无需用户操作。
+- `run <path|url>` — 准备仓库并记录提交信息 → 解析代码 → 保存关系图 → 生成文档 → 写元数据、更新索引并报告。
 - `batchRun` — 通过 `batch_manager.py` 生成计划 → 用同一分析流程处理配置中的所有仓库（远程+本地）→ 更新索引 → 汇总报告。
 - `gather` — 克隆/更新/列出/删除 `~/.scv/repos/` 下的仓库；配置中只处理 `type: remote` 条目；破坏性操作（`--remove`）必须经用户明确确认。
 - `index` — 列出 `~/.scv/analysis/` → 亲自阅读每个项目的 README（禁止用脚本解析）→ 通过 `scv_util.py update-index` 写入条目。
@@ -71,10 +72,12 @@ description: SCV (Source Code Vault) - 代码仓库深度分析工具。子命�
 
 ## 输出结构
 
-每个仓库分析后生成 4 个文档：
+每个仓库在 `$SCV_HOME`（默认 `~/.scv`）下有独立的分析目录：
 
 ```
 ~/.scv/analysis/{project_name}/
+├── structure.json   # 解析出的符号和关系
+├── structure.vg     # 当前仓库的 Vectra 图快照
 ├── README.md        # 项目概览入口
 ├── SUMMARY.md       # 5 分钟项目摘要
 ├── ARCHITECTURE.md  # 架构设计文档
@@ -89,3 +92,7 @@ description: SCV (Source Code Vault) - 代码仓库深度分析工具。子命�
 4. **测试记录行为** - 测试用例是最准确的使用示例
 5. **配置定义边界** - 配置文件揭示系统集成点和环境需求
 6. **渐进式深挖** - 先全局后局部，先骨架后血肉
+
+## SCV 文档任务
+
+当前仓库的图已生成。先调用 `ReadVG()`，不传参数。用源码核对返回的关系，再撰写指定文档。

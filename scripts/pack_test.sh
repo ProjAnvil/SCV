@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test for scripts/pack.sh (Task 11). Guarded by SCV_PACK_TEST=1:
 # the test compiles real Go binaries, so it never runs as part of
-# `make engine-test`; run it explicitly on a dev machine with
+# `make test`; run it explicitly on a dev machine with
 #
 #   SCV_PACK_TEST=1 bash scripts/pack_test.sh
 #

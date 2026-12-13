@@ -196,25 +196,9 @@ func TestGateDegradingDocgenUnconfigured(t *testing.T) {
 		res := env.Gate(Mode{DocGen: true}, nil)
 
 		if want := []string{"docgen-unconfigured"}; !slices.Equal(itemNames(res.Degrading), want) {
-			t.Fatalf("Degrading = %v, want %v (nil cfg = zero config, no deep item either)", itemNames(res.Degrading), want)
+			t.Fatalf("Degrading = %v, want %v (nil cfg = zero config)", itemNames(res.Degrading), want)
 		}
 	})
-}
-
-func TestGateDeepAnalysisUnsupported(t *testing.T) {
-	env := completeEnv(t)
-	cfg := &config.Config{DeepAnalysisEnabled: true}
-
-	// Fires regardless of mode: it is a config promise v1 cannot keep.
-	res := env.Gate(Mode{}, cfg)
-
-	if want := []string{"deep-analysis-unsupported"}; !slices.Equal(itemNames(res.Degrading), want) {
-		t.Fatalf("Degrading = %v, want %v", itemNames(res.Degrading), want)
-	}
-	item := findItem(t, res.Degrading, "deep-analysis-unsupported")
-	if item.Capability != CapabilityDeepAnalysis || item.Hint == "" {
-		t.Errorf("deep-analysis item = %+v, want capability and hint filled", item)
-	}
 }
 
 func TestGateUvBlockingRequiresStructureMode(t *testing.T) {

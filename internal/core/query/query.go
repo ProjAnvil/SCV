@@ -13,6 +13,7 @@
 package query
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -238,6 +239,58 @@ func (s *Store) Node(repo, key string) (map[string]any, error) {
 		return nil, fmt.Errorf("node %q not found in repo %q", key, repo)
 	}
 	return map[string]any{"key": n.Key, "label": n.Label, "props": n.Props}, nil
+}
+
+// Search uses the loader's case-insensitive full-text name index.
+func (s *Store) Search(repo, term string, limit int) ([]vectra.Node, error) {
+	if term == "" {
+		return nil, errors.New("symbol name must not be empty")
+	}
+	g, err := s.graph(repo)
+	if err != nil {
+		return nil, err
+	}
+	hits, ok := g.LookupByContains("name", term)
+	if !ok {
+		return nil, errors.New("missing name index: rerun analysis")
+	}
+	return hits[:min(len(hits), clampLimit(limit))], nil
+}
+
+// Source only reads under a caller-selected root, never a directory
+// supplied by the snapshot. Offsets belong to one exact file revision.
+func (s *Store) Source(repo, key, root string) (string, error) {
+	g, err := s.graph(repo)
+	if err != nil {
+		return "", err
+	}
+	n, ok := g.NodeByKey(key)
+	if !ok {
+		return "", fmt.Errorf("unknown symbol %q", key)
+	}
+	path, _ := n.Props["path"].(string)
+	start, hasStart := n.Props["startByte"].(float64)
+	end, hasEnd := n.Props["endByte"].(float64)
+	file, ok := g.NodeByKey("file:" + path)
+	if !ok || file.Label != "File" || !filepath.IsLocal(path) || !hasStart || !hasEnd {
+		return "", fmt.Errorf("no native source range for %q", key)
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
+	data, err := dir.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	if file.Props["sha256"] != fmt.Sprintf("%x", sha256.Sum256(data)) {
+		return "", fmt.Errorf("%s differs from the indexed revision; check --root or rerun analysis", path)
+	}
+	if start < 0 || start >= end || end > float64(len(data)) || float64(int(start)) != start || float64(int(end)) != end {
+		return "", fmt.Errorf("invalid source range for %q", key)
+	}
+	return string(data[int(start):int(end)]), nil
 }
 
 // Impact is blast-radius analysis: every node transitively reachable from

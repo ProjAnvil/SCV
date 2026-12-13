@@ -242,6 +242,16 @@ func (c *Client) start(ctx context.Context, req RunRequest, skipExisting bool, r
 	if docs.lang == "" {
 		docs.lang = c.cfg.Lang
 	}
+	if docs.skillMode == SkillModeSession && kitLang(docs.lang) != kitLang(c.cfg.Lang) {
+		cfg := c.cfg
+		cfg.Lang = docs.lang
+		cfg.SkillRoot = filepath.Join(c.cfg.ScvHome, "woca-"+kitLang(docs.lang))
+		inv, err := newSkillSessionInvoker(cfg)
+		if err != nil {
+			return nil, err
+		}
+		docs.invoker = inv
+	}
 	handle, err := c.sup.RunWithDocs(ctx, req.toSupervisor(c.cfg.Lang), docs)
 	if err != nil {
 		return nil, fmt.Errorf("scvsdk: start run: %w", err)
@@ -262,6 +272,7 @@ type Capabilities struct {
 	WocaProviders    []string `json:"woca_providers"`
 
 	PerceptionRoot string `json:"perception_root"`
+	NativeAnalyzer string `json:"native_analyzer,omitempty"`
 	AssetsRoot     string `json:"assets_root"`
 	AssetsReady    bool   `json:"assets_ready"`
 
@@ -297,13 +308,12 @@ func (c *Client) Capabilities(ctx context.Context) (*Capabilities, error) {
 		WocaProviders:    wocaProviders(),
 		PerceptionRoot:   "",
 		AssetsRoot:       c.assetsRoot,
-		Languages:        summarizeLanguages(c.cfg, "perception/analyzer/structure/langs.py"),
+		Languages:        summarizeLanguages(c.cfg, ""),
 		Extensions:       append([]string(nil), c.cfg.Extensions...),
 		JobResume:        true,
 		BatchResume:      true,
 		WocaResume:       false,
 		Notes: []string{
-			"AST extraction runs in the Python tree-sitter analyzer; the SDK passes config keys only.",
 			"WoCA Complete has no checkpoint; resume skips finished documents instead of continuing an LLM call.",
 			"Job resume re-runs the deterministic structure stage.",
 		},
@@ -319,6 +329,20 @@ func (c *Client) Capabilities(ctx context.Context) (*Capabilities, error) {
 		cap.Notes = append(cap.Notes, "environment discovery failed: "+err.Error())
 	} else {
 		cap.PerceptionRoot = envSnap.PerceptionRoot
+		cap.NativeAnalyzer = envSnap.NativeAnalyzer
+		if cap.NativeAnalyzer != "" {
+			cap.Languages.Runtime = cap.NativeAnalyzer
+			if registry, _, err := NativeRegistry(ctx, cap.NativeAnalyzer); err == nil {
+				cap.Languages.Known, cap.Languages.Unknown = ValidateRegistry(c.cfg.Languages, registry)
+			} else {
+				cap.Notes = append(cap.Notes, "native registry unavailable: "+err.Error())
+			}
+			cap.Languages.Note = "The native analyzer performs structure extraction; Python and uv are not required."
+		} else {
+			cap.Languages.Runtime = "perception/analyzer/structure/langs.py"
+			cap.Languages.Note = "AST extraction uses the legacy Python tree-sitter analyzer."
+		}
+		cap.Notes = append(cap.Notes, cap.Languages.Note)
 		cap.Uv = envSnap.Uv != nil
 		cap.Python3 = envSnap.Python3 != nil
 		cap.Git = envSnap.Git != nil
@@ -369,6 +393,9 @@ func (c *Client) Batch() *BatchManager {
 // model produces the four knowledge-base documents without a second
 // command or a second binary.
 func NewDocGenerator(cfg Config, lang string) (supervisor.DocGenerator, error) {
+	if lang != "" {
+		cfg.Lang = lang
+	}
 	resolved, err := cfg.withEnv().withDefaults()
 	if err != nil {
 		return nil, err

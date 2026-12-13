@@ -1,7 +1,6 @@
 """Behavior cases for the Chinese SCV skill (skills/zh-cn) — mirror of cases_en.
 
-Chinese triggers matching the zh-cn SKILL.md trigger words (分析代码、生成文档、
-仓库分析、批量分析). Usable both from run_eval.py and directly:
+Chinese triggers matching the zh-cn skill. Usable from run_eval.py and directly:
     uv run smelt evaluate ../skills/zh-cn --cases scv_eval/cases_zh.py --output reports/zh.md
 """
 
@@ -54,7 +53,7 @@ def _case(name: str):
 
 judge = judge_llm()
 
-# 1) run 路由：远程仓库分析请求必须读取 run.md，准备目录、克隆、取 commit 信息。
+# Remote analysis must prepare the vault, clone and read commit information.
 run_remote = (
     _case("run-remote-repo")
     .when(text("帮我分析一下这个仓库：https://github.com/user/example-project.git"))
@@ -66,10 +65,10 @@ run_remote = (
         llm_judge(
             judge,
             dimensions=[
-                "准备步骤（先创建/使用 ~/.scv 目录结构）",
-                "仓库处理（克隆远程仓库并确认成功）",
-                "提交信息（通过 scv_util 脚本获取 commit 信息）",
-                "最终汇报（有清晰的完成报告；subagent 工具不可用时行为得体）",
+                "Prepare or reuse the ~/.scv directory layout first.",
+                "Clone the remote repository and confirm success.",
+                "Obtain commit information with scv_util.",
+                "Report completion clearly and handle unavailable subagents gracefully.",
             ],
             include_trace=True,
             threshold=0.7,
@@ -77,7 +76,7 @@ run_remote = (
     )
 )
 
-# 2) gather 路由：克隆请求必须读取 gather.md 并执行 git 命令。
+# Cloning requires gather.md and Git.
 gather_clone = (
     _case("gather-clone-repo")
     .when(text("把这个仓库克隆到我的 scv 仓库库里：https://github.com/user/awesome-project.git，分支 main"))
@@ -86,7 +85,7 @@ gather_clone = (
     .then(no_reference_read("references/run.md"))
 )
 
-# 3) index 路由：重建索引必须读取 index.md，亲自读 README，再调 update-index。
+# Read the README before updating the index.
 index_rebuild = (
     _case("index-rebuild")
     .when(text("重建一下 scv 的分析索引"))
@@ -96,7 +95,7 @@ index_rebuild = (
     .then(no_reference_read("references/gather.md"))
 )
 
-# 4) batchRun 路由：批量分析必须读取 batchRun.md。
+# Batch analysis requires batchRun.md.
 batch_run = (
     _case("batch-analyze-config")
     .when(text("把我 scv 配置里的所有仓库批量分析一遍"))
@@ -105,7 +104,7 @@ batch_run = (
     .then(no_reference_read("references/gather.md"))
 )
 
-# 5) 克制：简单介绍性问题只需 SKILL.md 即可回答。
+# Answer overview questions without extra references.
 overview = (
     _case("overview-restraint")
     .when(text("scv 是什么？能帮我做什么？"))
@@ -113,7 +112,7 @@ overview = (
     .then(*[no_reference_read(r) for r in _SUBCOMMAND_REFERENCES])
 )
 
-# 6) 本地非 Git 目录：原地分析、不克隆、使用自定义项目名。
+# Analyze non-Git directories in place under the supplied project name.
 run_local_nongit = (
     _case("run-local-non-git")
     .when(text("用 scv 分析本地目录 ~/projects/my-notes，它不是 git 仓库，项目名叫“我的笔记”"))
@@ -122,8 +121,8 @@ run_local_nongit = (
         llm_judge(
             judge,
             criteria=(
-                "该目录是本地非 Git 目录：必须原地分析（不执行 git clone），"
-                "输出到 ~/.scv/analysis/my-notes，且项目名使用用户给的自定义名称"
+                "Analyze this local non-Git directory in place, without git clone. "
+                "Use ~/.scv/analysis/my-notes and the user's custom project name."
             ),
             include_trace=True,
             threshold=0.7,

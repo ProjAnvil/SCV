@@ -16,14 +16,76 @@
 package query
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/projanvil/vectra"
 )
 
 const demoVG = "testdata/demo.vg"
+
+func TestSymbolSourceRequiresIndexedRevision(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "app")
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	const prefix, body = "// Sample → entry point\n", "func Run() {}"
+	src := prefix + body + "\n"
+	path := filepath.Join(root, "app.go")
+	if err := os.WriteFile(path, []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+	g := vectra.New()
+	g.IndexFullText("name")
+	if _, err := g.AddNode("file:app.go", "File", map[string]any{"sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(src)))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.AddNode("fn:app#Run", "Method", map[string]any{"name": "Run", "path": "app.go", "startByte": float64(len(prefix)), "endByte": float64(len(prefix + body))}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Seal(); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.SaveFile(filepath.Join(dir, "structure.vg")); err != nil {
+		t.Fatal(err)
+	}
+	s := openDemo(t, filepath.Join(root, "registry.json"), root)
+	if _, err := s.Search("app", "", 1); err == nil {
+		t.Fatal("empty term accepted")
+	}
+	if _, err := s.Search("unknown", "run", 1); err == nil {
+		t.Fatal("searched an unknown repository")
+	}
+	if _, err := s.Source("app", "fn:missing", root); err == nil {
+		t.Fatal("read an unknown symbol")
+	}
+	if _, err := s.Source("app", "file:app.go", root); err == nil {
+		t.Fatal("read without an indexed range")
+	}
+	if _, err := s.Source("app", "fn:app#Run", dir); err == nil {
+		t.Fatal("read outside the specified checkout")
+	}
+	hits, err := s.Search("app", "run", 1)
+	if err != nil || len(hits) != 1 || hits[0].Key != "fn:app#Run" {
+		t.Fatalf("hits %v: %v", hits, err)
+	}
+	got, err := s.Source("app", hits[0].Key, root)
+	if err != nil || got != body {
+		t.Fatalf("source %q: %v", got, err)
+	}
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(src, "Run", "New")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Source("app", hits[0].Key, root); err == nil {
+		t.Fatal("returned stale source")
+	}
+}
 
 // seedRepo copies the committed demo.vg snapshot into <root>/<name>/structure.vg,
 // the layout every analysis root uses.

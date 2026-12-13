@@ -5,6 +5,72 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [v0.15.0] - 2026-12-13
+
+SCV now builds one repository graph for documentation and interactive queries.
+The native bundles run without a Python or Go installation. A model is
+required for document generation, not for graph construction or queries.
+
+### Breaking changes
+
+- The Go module moved from `github.com/projanvil/scv/engine` to
+  `github.com/projanvil/scv`. Build `./cmd/scv` from the repository root.
+  The former public `engine/supervisor` package is now internal. External
+  callers should use the CLI or HTTP service, or remain on `engine/v0.14.4`
+  until they migrate. New releases use root `v*` tags only.
+
+### Added
+
+- Native Go Tree-sitter analysis for Go, Java, JavaScript, TypeScript/TSX,
+  Python and Rust in Lite. Full adds C#, Kotlin, PHP and Ruby.
+- Spring Boot bean and injection discovery, dependency cycle grading,
+  FastAPI route extraction and same-package Go method-set matching.
+- Online installation and eight offline archives with SHA-256 sidecars
+  for macOS and Linux on amd64 and arm64.
+- `scv query search` and `scv query source` for symbol lookup and source
+  retrieval with file digest verification.
+- Embedded English and Simplified Chinese skills, batch execution, and
+  `scv serve` for job management, progress and event streaming.
+- `make eval-readvg` for bilingual Smelt checks against a real snapshot.
+
+### Changed
+
+- Each repository is parsed before documentation starts. The loader saves
+  `structure.vg` beside `structure.json` in the project's analysis directory.
+  CLI queries, graph MCP and document generation use the same snapshot.
+- Complete mode includes bounded structure, source and graph samples.
+  In session mode, every new document requires a successful read-only
+  `ReadVG()` call when a validated graph is available.
+
+### Removed
+
+- The external skeleton indexer, its installation instructions, shell
+  commands and `deep_analysis_enabled` configuration switch. Remove the
+  obsolete key from existing configurations. Use `structure_analysis_enabled`
+  to control structural analysis.
+
+### Fixed
+
+- MCP `refresh` invalidates snapshots replaced under the same repository
+  name, including loads in progress when the refresh begins.
+- Native installations no longer require Python or uv at startup.
+- Session skills follow the requested document language.
+
+### Upgrade notes
+
+- Install into a fresh `SCV_HOME`. Use the release installer, not the
+  repository-root skill installer. Omit `structure_languages` to enable
+  every language compiled into the selected bundle.
+- Existing Python installations remain supported. A failing native analyzer
+  does not silently retry through Python.
+- Static relationships can be incomplete. Session mode needs a model
+  capable of multi-turn tool calls; a successful routing probe alone does
+  not guarantee that the model can finish all four documents.
+
+[Installation and migration guide](https://github.com/ProjAnvil/SCV/blob/v0.15.0/docs/engine-internals.md#native-bundles) · [Full changelog](https://github.com/ProjAnvil/SCV/compare/v0.14.4...v0.15.0)
+
 ## [v0.14.4] - 2026-11-15
 
 ### Fixed
@@ -378,7 +444,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Project analyzer prompts and templates
 - Skills: `scv.run`, `scv.batchRun`, `scv.gather`
 
-[Unreleased]: https://github.com/projanvil/SCV/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/ProjAnvil/SCV/compare/v0.15.0...HEAD
+[v0.15.0]: https://github.com/ProjAnvil/SCV/compare/v0.14.4...v0.15.0
 [v0.6.0]: https://github.com/projanvil/SCV/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/projanvil/SCV/compare/v0.4.1...v0.5.0
 [v0.4.1]: https://github.com/projanvil/SCV/compare/v0.4.0...v0.4.1

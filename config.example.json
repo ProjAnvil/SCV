@@ -2,7 +2,6 @@
   "lang": "en",
   "output_dir": "~/.scv/analysis",
   "batch_size": 5,
-  "deep_analysis_enabled": false,
   "structure_analysis_enabled": true,
   "structure_extensions": ["springboot"],
   "structure_languages": ["java", "python", "javascript", "typescript", "go", "rust"],

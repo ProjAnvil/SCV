@@ -1,6 +1,7 @@
 # scv batchRun - 批量并行分析
 
-使用并行 `project-analyzer` subagent 批量分析多个仓库。
+不同仓库可以并行。每个仓库内部按顺序执行：Tree-sitter 解析源码，保存
+`structure.vg`，再结合该仓库的关系图生成四篇文档。
 
 ---
 
@@ -222,7 +223,8 @@ Agent(
   subagent_type="project-analyzer",
   description="分析 {repo['project_name']}",
   prompt="""
-  分析代码仓库并生成文档。
+  撰写前先对当前仓库执行 run 的 Step 5 结构分析，将 structure.vg 保存到该仓库的
+  输出目录。若工具可用，先调用 ReadVG() 并核对源码。不得使用其他仓库的图。
 
   输入参数：
   - 项目路径: {repo['local_path']}

@@ -76,6 +76,9 @@ func ParsePerceiveJSON(line string) (map[string]any, error) {
 // stage_failed ANALYZER_FAILED with a <=2000 char log tail; context
 // cancellation terminates the job as cancelled.
 func runPerceiveStage(ctx context.Context, em *emitter, cfg *config.Config, e *env.Env, p *prepared, req RunRequest, structureOn, queryOn bool) (map[string]any, error) {
+	if e.NativeAnalyzer != "" {
+		return runNative(ctx, em, cfg, e, p, req.Lang, structureOn)
+	}
 	script := perceivePath(e)
 	if !fileExists(script) {
 		return nil, analyzerFailure(em, nil, "",
@@ -133,24 +136,7 @@ func runPerceiveStage(ctx context.Context, em *emitter, cfg *config.Config, e *e
 	}()
 
 	if ctx.Err() != nil {
-		if tracker.open != "" {
-			if err := em.emit(job.EventStageFailed, tracker.open, nil, &job.EventError{
-				Code:      CodeCancelled,
-				Message:   "perceive cancelled before the stage finished",
-				Retryable: true,
-			}); err != nil {
-				return nil, err
-			}
-			tracker.open = ""
-		}
-		if err := em.terminate(job.StateCancelled, nil, &job.EventError{
-			Code:      CodeCancelled,
-			Message:   fmt.Sprintf("run cancelled: %v", ctx.Err()),
-			Retryable: true,
-		}); err != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf("run cancelled: %w", ctx.Err())
+		return nil, tracker.cancel(ctx.Err())
 	}
 
 	tail := logTail(logPath, stdout.String())
@@ -178,6 +164,23 @@ func runPerceiveStage(ctx context.Context, em *emitter, cfg *config.Config, e *e
 	}
 	tracker.finishOpen()
 	return perception, nil
+}
+
+func (t *tierTracker) cancel(cause error) error {
+	if t.open != "" {
+		if err := t.em.emit(job.EventStageFailed, t.open, nil, &job.EventError{
+			Code: CodeCancelled, Message: "perceive cancelled before the stage finished", Retryable: true,
+		}); err != nil {
+			return err
+		}
+		t.open = ""
+	}
+	if err := t.em.terminate(job.StateCancelled, nil, &job.EventError{
+		Code: CodeCancelled, Message: fmt.Sprintf("run cancelled: %v", cause), Retryable: true,
+	}); err != nil {
+		return err
+	}
+	return fmt.Errorf("run cancelled: %w", cause)
 }
 
 // analyzerFailure emits the stage_failed ANALYZER_FAILED event and the

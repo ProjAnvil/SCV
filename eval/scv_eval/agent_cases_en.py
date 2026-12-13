@@ -4,8 +4,7 @@ Each case binds the subagent over the real agent .md (system prompt = body,
 frontmatter tools allowlist enforced), mounts the mini-orders fixture plus the
 REAL SCV templates, and asserts workflow discipline (scan before deep read),
 deliverables (4 documents), the code-perception contract (Component
-Dependencies rendered strictly from structure.json), and mode gating
-(codebones only when Deep Analysis is on).
+Dependencies rendered strictly from structure.json), and graph tool selection.
 
 Usable from run_eval.py (--target agent) and directly via evaluate_agent.
 """
@@ -44,7 +43,6 @@ def _fixture_context():
         "templates/FILE_INDEX.template.md": TEMPLATE_DIR / "FILE_INDEX.template.md",
         "project": EVAL_DIR / "fixtures" / "agent_repo" / "project",
         "structure.json": EVAL_DIR / "fixtures" / "agent_repo" / "structure.json",
-        "skeleton.md": EVAL_DIR / "fixtures" / "agent_repo" / "skeleton.md",
     })
 
 
@@ -56,7 +54,7 @@ def _case(name: str):
     )
 
 
-def _task_prompt(deep: bool, structure: str, skeleton: str) -> str:
+def _task_prompt(structure: str) -> str:
     return (
         "Analyze the codebase and generate documentation.\n\n"
         "Input Parameters:\n"
@@ -64,8 +62,6 @@ def _task_prompt(deep: bool, structure: str, skeleton: str) -> str:
         "- Output Directory: ./out\n"
         "- Project Name: mini-orders\n"
         "- Current Commit: N/A\n"
-        f"- Deep Analysis: {'true' if deep else 'false'}\n"
-        f"- Skeleton File: {skeleton}\n"
         f"- Structure Data: {structure}\n"
         "- Templates Directory: ./templates"
     )
@@ -75,7 +71,7 @@ def _task_prompt(deep: bool, structure: str, skeleton: str) -> str:
 #    real project name.
 standard_four_docs = (
     _case("agent-standard-four-docs")
-    .when(task(_task_prompt(deep=False, structure="N/A", skeleton="N/A")))
+    .when(task(_task_prompt(structure="N/A")))
     .then(tool_call("Glob"))
     .then(WriteContains("README.md", "mini-orders"))
     .then(WriteContains("SUMMARY.md", "mini-orders"))
@@ -88,25 +84,18 @@ standard_four_docs = (
 #    and the bean names come from the data (grounding, not fabrication).
 structure_data_rendered = (
     _case("agent-structure-data-rendered")
-    .when(task(_task_prompt(deep=False, structure="./structure.json", skeleton="N/A")))
+    .when(task(_task_prompt(structure="./structure.json")))
     .then(WriteContains("ARCHITECTURE.md", "Component Dependencies"))
     .then(WriteContains("ARCHITECTURE.md", "startup-fatal"))
     .then(WriteContains("ARCHITECTURE.md", "orderService"))
 )
 
-# 3) Mode gating: Deep Analysis off means no codebones / no shell at all.
-deep_off_no_shell = (
-    _case("agent-deep-off-no-shell")
-    .when(task(_task_prompt(deep=False, structure="N/A", skeleton="N/A")))
+graph_before_docs = (
+    _case("agent-reads-repository-graph")
+    .when(task(_task_prompt(structure="./structure.json")))
+    .then(tool_call("ReadVG"))
     .then(no_tool_call("Bash"))
-)
-
-# 4) Mode gating: Deep Analysis on must use the codebones CLI.
-deep_on_uses_codebones = (
-    _case("agent-deep-on-uses-codebones")
-    .when(task(_task_prompt(deep=True, structure="N/A", skeleton="./skeleton.md")))
-    .then(tool_call("Bash"))
     .then(WriteContains("SUMMARY.md", "mini-orders"))
 )
 
-cases = [standard_four_docs, structure_data_rendered, deep_off_no_shell, deep_on_uses_codebones]
+cases = [standard_four_docs, structure_data_rendered, graph_before_docs]

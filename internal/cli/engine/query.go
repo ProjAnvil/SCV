@@ -25,6 +25,8 @@ func newQueryCmd() *cobra.Command {
 		newQueryReposCmd(),
 		newQueryCypherCmd(),
 		newQueryNodeCmd(),
+		newQuerySearchCmd(),
+		newQuerySourceCmd(),
 		newQueryImpactCmd(),
 		newQueryRefreshCmd(),
 	)
@@ -108,6 +110,57 @@ func newQueryNodeCmd() *cobra.Command {
 			return printRows(node)
 		},
 	}
+}
+
+func newQuerySearchCmd() *cobra.Command {
+	var limit int
+	cmd := &cobra.Command{
+		Use: "search <repo> <name>", Short: "Find symbols by name substring", Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			store, err := openStore()
+			if err != nil {
+				return fail(exitError, "%v", err)
+			}
+			nodes, err := store.Search(args[0], args[1], limit)
+			if err != nil {
+				return fail(exitError, "%v", err)
+			}
+			if opts.JSONOut {
+				return emitJSON(nodes)
+			}
+			for _, n := range nodes {
+				sig, _ := n.Props["signature"].(string)
+				fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\n", n.Key, sig)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().IntVar(&limit, "limit", 20, "maximum matches")
+	return cmd
+}
+
+func newQuerySourceCmd() *cobra.Command {
+	var root string
+	cmd := &cobra.Command{
+		Use: "source <repo> <key>", Short: "Read a symbol from its indexed source revision", Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			store, err := openStore()
+			if err != nil {
+				return fail(exitError, "%v", err)
+			}
+			text, err := store.Source(args[0], args[1], root)
+			if err != nil {
+				return fail(exitError, "%v", err)
+			}
+			if opts.JSONOut {
+				return emitJSON(map[string]string{"key": args[1], "source": text})
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), text)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&root, "root", ".", "local checkout matching the graph")
+	return cmd
 }
 
 func newQueryImpactCmd() *cobra.Command {

@@ -34,6 +34,7 @@ type Env struct {
 	ScvHome        string
 	PerceptionRoot string
 	DistRoot       string
+	NativeAnalyzer string
 
 	Uv      *Tool
 	Python3 *Tool
@@ -194,10 +195,19 @@ func Discover(opts Options) (*Env, error) {
 		distRoot = filepath.Join(perceptionRoot, "dist")
 	}
 
+	native := filepath.Join(distRoot, "scv-perception")
+	if info, err := os.Stat(native); os.IsNotExist(err) {
+		native = ""
+	} else if err != nil {
+		return nil, fmt.Errorf("inspect native analyzer: %w", err)
+	} else if !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return nil, fmt.Errorf("native analyzer is not executable: %s", native)
+	}
 	return &Env{
 		ScvHome:        scvHome,
 		PerceptionRoot: perceptionRoot,
 		DistRoot:       distRoot,
+		NativeAnalyzer: native,
 		Uv:             d.findUV(),
 		Python3:        probeTool(d.lookPath("python3")),
 		Git:            probeTool(d.lookPath("git")),

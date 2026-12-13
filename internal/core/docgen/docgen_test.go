@@ -520,7 +520,7 @@ func TestResolveAssetsRequiresRoot(t *testing.T) {
 func TestResolveAssetsFallbackMiss(t *testing.T) {
 	t.Setenv("SCV_DOCGEN_ASSETS", "")
 	g := &Generator{AssetsRoot: filepath.Join(t.TempDir(), "nope")}
-	_, err := g.resolveAssets("en")
+	_, err := g.resolveAssets("missing-locale")
 	if err == nil || !strings.Contains(err.Error(), "repo-checkout fallback") {
 		t.Errorf("resolveAssets with unusable roots: err = %v, want the fallback-miss error", err)
 	}

@@ -203,7 +203,8 @@ func runPipeline(ctx context.Context, cfg *config.Config, req RunRequest, sink f
 
 	// skip-check: pending→skipped when the commit is unchanged and every
 	// artifact the current mode expects already exists.
-	if req.SkipUnchanged && !req.Force && ShouldSkip(prep.analysisDir, prep.commit, docgenOn) {
+	canSkip := snapshot.NativeAnalyzer == "" || (structureOn && fileExists(filepath.Join(prep.analysisDir, "structure.vg")))
+	if req.SkipUnchanged && !req.Force && canSkip && ShouldSkip(prep.analysisDir, prep.commit, docgenOn) {
 		res.SkippedReason = SkipReasonCommitUnchanged
 		return res, em.terminate(job.StateSkipped,
 			map[string]any{"reason": SkipReasonCommitUnchanged}, nil)

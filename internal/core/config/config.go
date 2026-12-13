@@ -29,21 +29,21 @@ type LLM struct {
 // engine inputs recorded for downstream use; they are never loaded from
 // the file itself.
 type Config struct {
-	ScvHome string `json:"-"`
-	Path    string `json:"-"`
+	ScvHome              string `json:"-"`
+	Path                 string `json:"-"`
+	UseRuntimeLanguages  bool   `json:"-"`
+	UseRuntimeExtensions bool   `json:"-"`
 
 	LLM *LLM `json:"llm"`
 
 	StructureExtensions      []string `json:"structure_extensions"`
 	StructureLanguages       []string `json:"structure_languages"`
 	StructureAnalysisEnabled bool     `json:"structure_analysis_enabled"`
-	DeepAnalysisEnabled      bool     `json:"deep_analysis_enabled"`
 }
 
 // Defaults mirroring config.example.json at the repository root.
 const (
 	defaultStructureAnalysisEnabled = true
-	defaultDeepAnalysisEnabled      = false
 )
 
 var (
@@ -66,10 +66,11 @@ func Load(path, scvHome string) (*Config, error) {
 	cfg := &Config{
 		ScvHome:                  scvHome,
 		Path:                     path,
+		UseRuntimeLanguages:      true,
+		UseRuntimeExtensions:     true,
 		StructureExtensions:      slices.Clone(defaultStructureExtensions),
 		StructureLanguages:       slices.Clone(defaultStructureLanguages),
 		StructureAnalysisEnabled: defaultStructureAnalysisEnabled,
-		DeepAnalysisEnabled:      defaultDeepAnalysisEnabled,
 	}
 
 	data, err := os.ReadFile(path)
@@ -86,6 +87,13 @@ func Load(path, scvHome string) (*Config, error) {
 	if err := json.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
 	}
+	// An omitted filter lets a native bundle use its full compiled inventory.
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(data, &keys); err != nil {
+		return nil, err
+	}
+	cfg.UseRuntimeLanguages = keys["structure_languages"] == nil
+	cfg.UseRuntimeExtensions = keys["structure_extensions"] == nil
 	return cfg, nil
 }
 

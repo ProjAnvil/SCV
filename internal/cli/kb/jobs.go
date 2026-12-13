@@ -7,6 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/projanvil/scv/internal/core/config"
+	"github.com/projanvil/scv/internal/core/env"
 	"github.com/projanvil/scv/internal/core/sdk"
 )
 
@@ -156,14 +158,41 @@ func newLanguagesCmd() *cobra.Command {
 			if err != nil {
 				return fail(exitError, err)
 			}
-			known, unknown := scvsdk.ValidateLanguages(cfg.Languages)
+			registry, extensions := scvsdk.Languages(), scvsdk.Extensions()
+			note := "AST extraction runs in perception/analyzer (tree-sitter); the SDK passes config keys only"
+			snap, err := env.Discover(env.Options{ScvHome: cfg.ScvHome})
+			if err != nil {
+				return fail(exitError, err)
+			}
+			if snap.NativeAnalyzer != "" {
+				registry, extensions, err = scvsdk.NativeRegistry(cmd.Context(), snap.NativeAnalyzer)
+				if err != nil {
+					return fail(exitError, err)
+				}
+				note = "Native Go Tree-sitter analyzer"
+				path, err := resolveConfigPath()
+				if err != nil {
+					return fail(exitError, err)
+				}
+				runCfg, err := config.Load(path, cfg.ScvHome)
+				if err != nil {
+					return fail(exitError, err)
+				}
+				if runCfg.UseRuntimeLanguages && cliOpts.Languages == nil {
+					cfg.Languages = nil
+					for _, l := range registry {
+						cfg.Languages = append(cfg.Languages, l.Name)
+					}
+				}
+			}
+			known, unknown := scvsdk.ValidateRegistry(cfg.Languages, registry)
 			return emitJSON(map[string]any{
-				"languages":  scvsdk.Languages(),
-				"extensions": scvsdk.Extensions(),
+				"languages":  registry,
+				"extensions": extensions,
 				"configured": cfg.Languages,
 				"known":      known,
 				"unknown":    unknown,
-				"note":       "AST extraction runs in perception/analyzer (tree-sitter); the SDK passes config keys only",
+				"note":       note,
 			})
 		},
 	}

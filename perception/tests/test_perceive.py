@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import perceive
 
 ROOT = Path(__file__).resolve().parents[1]
+ZH = json.loads(Path(__file__).with_name("zh-cn.json").read_text(encoding="utf-8"))
 # uv (~/.local/bin) and go (/opt/homebrew/bin) are intentionally absent so the
 # subprocess runs never touch the real toolchain; the fake analyzer shebang
 # (/usr/bin/env python3) still resolves.
@@ -398,8 +399,8 @@ class FootnoteTests(unittest.TestCase):
 
     def test_uv_missing_runtime_wording(self):
         zh, en = perceive.FOOTNOTES["uv-missing"]
-        self.assertIn("未检测到 Python 3.11+ 运行环境", zh)
-        self.assertIn("重新运行 /scv run", zh)
+        self.assertIn(ZH["missing_runtime"], zh)
+        self.assertIn(ZH["rerun"], zh)
         self.assertIn("Python 3.11+ runtime not found", en)
         self.assertIn("re-run /scv run", en)
         for text in (zh, en):  # vocabulary ruling: the runtime is named, never the tool
@@ -407,7 +408,7 @@ class FootnoteTests(unittest.TestCase):
 
     def test_analyzer_failed_wording_verbatim(self):
         zh, en = perceive.FOOTNOTES["analyzer-failed"]
-        self.assertEqual(zh, "已跳过深度结构分析：分析未完成（详情见 perception.log）")
+        self.assertEqual(zh, ZH["analyzer_failed"])
         self.assertEqual(en, "Deep structural analysis skipped: analysis incomplete (see perception.log)")
 
     def test_v1_reasons_retired(self):
@@ -457,7 +458,7 @@ class CountsTests(unittest.TestCase):
         # v3 spec §7: multi-language aggregate + language list.
         st = {"files": 33, "types": 34, "methods": 52, "call_edges": 19}
         self.assertEqual(perceive.render_structure_summary(st, "zh", ["java", "python"]),
-                         "33 个文件、34 个类型、52 个方法、19 条调用边（java、python）")
+                         ZH["summary_with_languages"])
         self.assertEqual(perceive.render_structure_summary(st, "en", ["java", "python"]),
                          "33 files, 34 types, 52 methods, 19 call edges (java, python)")
 
@@ -468,7 +469,7 @@ class CountsTests(unittest.TestCase):
         self.assertEqual(perceive.render_structure_summary(st, "en"),
                          "3 files, 3 types, 4 methods, 2 call edges")
         self.assertEqual(perceive.render_structure_summary(st, "zh", []),
-                         "3 个文件、3 个类型、4 个方法、2 条调用边")
+                         ZH["summary_without_languages"])
 
     def test_languages_passthrough(self):
         # counts.languages mirrors analyzer meta.languages (v3 §8); a v2-shaped

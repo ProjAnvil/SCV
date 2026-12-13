@@ -5,7 +5,9 @@ description: SCV (Source Code Vault) - deep code repository analysis. Subcommand
 
 # SCV - Source Code Vault
 
-Deep code repository analysis tool that generates structured project documentation.
+SCV analyzes each repository in order: parse source with Tree-sitter → save the
+Vectra graph as `structure.vg` → read the graph and verify source to write four
+documents. This order applies to `run` and to each repository in `batchRun`.
 
 ## Command Parsing
 
@@ -42,8 +44,7 @@ General questions — what SCV is, which subcommands exist, where output is stor
 
 ## Quick Reference
 
-- `run <path|url>` — prepare `~/.scv` dirs → clone remote/local-git repos into `~/.scv/repos/` (non-Git dirs are analyzed in place) → read commit info via `scv_util.py` → launch the `project-analyzer` subagent → write metadata → update the index → completion report.
-- `run (perception)` — deep structural analysis runs automatically inside `run` for supported frameworks; no user action required.
+- `run <path|url>` — prepare the repository and record its commit → parse code → save the graph → generate documents → write metadata, update the index and report.
 - `batchRun` — plan via `batch_manager.py` → analyze every configured repo (remote + local) through the same analyzer flow → update the index → summary report.
 - `gather` — clone/update/list/remove repos under `~/.scv/repos/`; only `type: remote` entries come from `config.json`; destructive actions (`--remove`) require explicit user confirmation.
 - `index` — list `~/.scv/analysis/` → read each project's README yourself (never script-parse it) → write entries with `scv_util.py update-index`.
@@ -71,10 +72,12 @@ All analysis uses these resources:
 
 ## Output Structure
 
-Each repository analysis generates 4 documents:
+Each project has its own analysis directory under `$SCV_HOME` (default `~/.scv`):
 
 ```
 ~/.scv/analysis/{project_name}/
+├── structure.json   # Parsed symbols and relationships
+├── structure.vg     # Vectra snapshot for this repository
 ├── README.md        # Project overview entry point
 ├── SUMMARY.md       # 5-minute project summary
 ├── ARCHITECTURE.md  # Architecture design document
@@ -89,3 +92,7 @@ Each repository analysis generates 4 documents:
 4. **Tests Document Behavior** - Test cases are the most accurate usage examples
 5. **Configuration Defines Boundaries** - Config files reveal system integration points
 6. **Progressive Deep Dive** - Scan globally first, then focus; skeleton first, then flesh
+
+## SCV document task
+
+The graph is ready. First call `ReadVG()` with no arguments. Verify the returned relationships against source, then write only the requested document.

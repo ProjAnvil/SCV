@@ -167,7 +167,7 @@ func (s *Supervisor) startRun(ctx context.Context, req run.RunRequest, docsOverr
 			// A failed discovery here leaves docs nil; the pipeline's own
 			// gate then fails the run with the precise ENV_INCOMPLETE
 			// list — the CLI's behavior verbatim.
-			if snap, err := env.Discover(env.Options{ScvHome: s.cfg.ScvHome}); err == nil && snap.Python3 != nil {
+			if snap, err := env.Discover(env.Options{ScvHome: s.cfg.ScvHome}); err == nil {
 				docs = &docgen.Generator{
 					Command:    s.cfg.LLM.Command,
 					Timeout:    time.Duration(s.cfg.LLM.TimeoutS) * time.Second,

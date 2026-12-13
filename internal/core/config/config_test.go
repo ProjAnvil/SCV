@@ -49,9 +49,6 @@ func assertDefaults(t *testing.T, cfg *Config) {
 	if !cfg.StructureAnalysisEnabled {
 		t.Error("StructureAnalysisEnabled = false, want true")
 	}
-	if cfg.DeepAnalysisEnabled {
-		t.Error("DeepAnalysisEnabled = true, want false")
-	}
 	if cfg.LLM != nil {
 		t.Errorf("LLM = %+v, want nil (no llm section means structure-only)", cfg.LLM)
 	}
@@ -125,8 +122,7 @@ func TestLLMSectionParsed(t *testing.T) {
 func TestLoadOverridesDefaults(t *testing.T) {
 	path := writeConfig(t, `{
   "structure_extensions": ["maven"],
-  "structure_analysis_enabled": false,
-  "deep_analysis_enabled": true
+  "structure_analysis_enabled": false
 }`)
 
 	cfg, err := Load(path, "/scv-home")
@@ -138,9 +134,6 @@ func TestLoadOverridesDefaults(t *testing.T) {
 	}
 	if cfg.StructureAnalysisEnabled {
 		t.Error("StructureAnalysisEnabled = true, want overridden false")
-	}
-	if !cfg.DeepAnalysisEnabled {
-		t.Error("DeepAnalysisEnabled = false, want overridden true")
 	}
 	// Omitted keys keep their defaults.
 	if want := []string{"java", "python", "javascript", "typescript", "go", "rust"}; !slices.Equal(cfg.StructureLanguages, want) {

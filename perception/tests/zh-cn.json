@@ -1,0 +1,7 @@
+{
+  "missing_runtime": "未检测到 Python 3.11+ 运行环境",
+  "rerun": "重新运行 /scv run",
+  "analyzer_failed": "已跳过深度结构分析：分析未完成（详情见 perception.log）",
+  "summary_with_languages": "33 个文件、34 个类型、52 个方法、19 条调用边（java、python）",
+  "summary_without_languages": "3 个文件、3 个类型、4 个方法、2 条调用边"
+}

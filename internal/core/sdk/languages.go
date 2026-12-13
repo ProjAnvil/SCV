@@ -1,6 +1,38 @@
 package scvsdk
 
-import "fmt"
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"os/exec"
+	"time"
+)
+
+// NativeRegistry reads the installed variant rather than assuming Full.
+func NativeRegistry(ctx context.Context, path string) ([]LanguageInfo, []string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	data, err := exec.CommandContext(ctx, path, "--languages").Output()
+	if err != nil {
+		return nil, nil, err
+	}
+	var result struct {
+		Languages  []string            `json:"languages"`
+		Suffixes   map[string][]string `json:"suffixes"`
+		Extensions []string            `json:"extensions"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return nil, nil, err
+	}
+	if len(result.Languages) == 0 {
+		return nil, nil, errors.New("native registry contains no languages")
+	}
+	var list []LanguageInfo
+	for _, name := range result.Languages {
+		list = append(list, LanguageInfo{Name: name, Suffixes: result.Suffixes[name], ExtractorPath: path})
+	}
+	return list, result.Extensions, nil
+}
 
 // LanguageInfo mirrors one row of perception/analyzer/structure/langs.py.
 // The table is a static SDK-side view of the runtime registry: the Python
@@ -88,8 +120,12 @@ func Extensions() []string { return DefaultExtensions() }
 // are reported but not rejected: perceive.py warns and drops them, and a
 // newer runtime may register a language this SDK mirror does not know.
 func ValidateLanguages(names []string) (known, unknown []string) {
+	return ValidateRegistry(names, languageTable)
+}
+
+func ValidateRegistry(names []string, registry []LanguageInfo) (known, unknown []string) {
 	set := map[string]bool{}
-	for _, l := range languageTable {
+	for _, l := range registry {
 		set[l.Name] = true
 	}
 	for _, n := range names {
@@ -134,6 +170,6 @@ func summarizeLanguages(cfg Config, runtimeRoot string) LanguageSummary {
 		Known:      known,
 		Unknown:    unknown,
 		Runtime:    runtimeRoot,
-		Note:       fmt.Sprintf("AST extraction runs in %s", "perception/analyzer (tree-sitter); the SDK only passes config keys"),
+		Note:       "Language names reflect the SDK registry; runtime discovery is unavailable.",
 	}
 }

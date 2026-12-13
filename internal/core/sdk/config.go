@@ -38,7 +38,7 @@ type Config struct {
 	AssetsRoot string `json:"assets_root,omitempty"`
 
 	// SkillMode selects the model lane: "complete" (default, one bare
-	// model call) or "session" (NewSession with the Skill and Read tools).
+	// model call) or "session" (Skill, Read and snapshot-scoped ReadVG).
 	SkillMode string `json:"skill_mode,omitempty"`
 	// SkillRoot is the woca config root for the session lane. Empty means
 	// <scv-home>/woca; woca reads <root>/.woca/skills.

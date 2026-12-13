@@ -1,7 +1,7 @@
 ---
 name: project-analyzer
 description: 代码仓库深度分析器 - 为任何代码库生成 README、SUMMARY、ARCHITECTURE、FILE_INDEX 文档。当需要将代码库的系统性文档生成委派给子代理时使用（如 scv run 流程）。
-tools: [Read, Write, Glob, Grep, Bash]
+tools: [Read, Write, Glob, Grep, ReadVG]
 ---
 
 # 项目深度分析专家 (Project Deep Analyzer)
@@ -34,7 +34,7 @@ Phase 1: 全局扫描 → Phase 2: 深度分析 → Phase 3: 文档生成
 | `Glob` | 按模式查找文件 | 获取目录概览、查找配置文件 |
 | `Grep` | 跨文件搜索内容 | 识别技术栈标记、查找模式 |
 | `Read` | 读取文件内容 | 详细检查特定文件 |
-| `Bash` | 执行 codebones 命令 | **深度分析模式**: `codebones get/search/outline` |
+| `ReadVG` | 读取当前仓库的 Vectra 图 | 工具可用时，撰写前先调用 `ReadVG()`，用源码核对关系。 |
 
 **Token 优化技巧:**
 - **不要读取每个文件** - 先用 Grep 识别关键模式
@@ -127,103 +127,9 @@ Phase 1: 全局扫描 → Phase 2: 深度分析 → Phase 3: 文档生成
 
 ---
 
-## Phase 2.5: 深度分析增强（可选）
+### 2.4 框架特定的提取模式
 
-**本阶段仅在输入参数中指定 `深度分析: true` 时执行。**
-
-### 2.5.1 渐进式深入策略
-
-深度分析采用**两层方法**来最大化理解同时最小化 token 使用：
-
-```
-第一层: 骨架概览（85% token 压缩）
-    ↓ 识别关键符号
-第二层: 定点深入（codebones get）
-    ↓ 提取实现细节
-增强的文档输出
-```
-
-### 2.5.2 可用的 codebones 命令
-
-| 命令 | 用途 | 使用场景 |
-|------|------|----------|
-| `codebones get <符号>` | 获取符号的完整源代码 | 需要特定类/方法的实现细节时 |
-| `codebones search <查询>` | 按名称搜索符号 | 需要找到符号在哪里被使用时 |
-| `codebones outline <路径>` | 获取文件/目录大纲 | 需要特定文件的结构时 |
-
-### 2.5.3 逐步深度分析工作流
-
-**第 1 步：读取骨架获取概览**
-
-首先读取输入中提供的骨架文件：
-```
-骨架文件: {output_dir}/.codebones_skeleton.md
-```
-
-从骨架中识别：
-- 所有 `@Service` 类 → 核心业务逻辑
-- 所有 `@RestController` 类 → API 入口点
-- 所有 `@Autowired` / `@Inject` 字段 → 依赖关系
-
-**第 2 步：识别需要深入的关键符号**
-
-对于每个重要的 Service，判断是否需要完整实现：
-
-| 符号类型 | 是否需要深入？ | 原因 |
-|----------|--------------|------|
-| 核心业务 Services | **是** | 理解业务规则 |
-| Controllers | 通常否 | 骨架已显示端点 |
-| 配置类 | **是** | 理解应用设置 |
-| 工具类 | 否 | 通常很简单 |
-
-**第 3 步：使用 codebones get 获取完整实现**
-
-对于每个需要深入的符号：
-```bash
-# 示例：获取 OrderService 的完整实现
-codebones get "src/main/java/com/example/services/OrderService.java::OrderService"
-
-# 示例：获取特定方法
-codebones get "src/services/order.rs::OrderService::create_order"
-```
-
-**第 4 步：使用 codebones search 追踪依赖**
-
-当需要理解服务如何交互时：
-```bash
-# 查找某个服务的所有引用
-codebones search "PaymentService"
-
-# 列出所有已索引的符号
-codebones search ""
-```
-
-### 2.5.4 深度分析如何增强现有章节
-
-**重要**：深度分析**不添加新章节**，而是增强现有章节的**内容深度**。
-
-| 文档 | 章节 | 标准分析 | 深度分析增强 |
-|------|------|---------|-------------|
-| **SUMMARY.md** | 4.1 业务模块 | 模块名 + 路径 | 增加：Service 依赖（从 @Autowired）、业务规则（从 codebones get） |
-| **SUMMARY.md** | 6.2 核心端点 | 端点 + 描述 | 增加：端点 → Service 方法调用链 |
-| **ARCHITECTURE.md** | 服务层架构 | 组件描述 | 增加：Service 间依赖关系图（基于代码分析） |
-| **ARCHITECTURE.md** | API 层 | 路由表 | 增加：每个端点涉及的 Service 链 |
-| **ARCHITECTURE.md** | 数据流 | 通用描述 | 增加：Service → Service 的实际调用关系 |
-| **ARCHITECTURE.md** | 技术亮点 | 通用观察 | 增加：从代码分析发现的值得注意的交互模式 |
-
-### 2.5.5 内容增强示例
-
-深度分析在表格单元格里补充依赖链与服务方法，而非新增章节。保持紧凑形态，例如：
-
-```markdown
-| **OrderService** | `services/order/` | 处理订单创建。依赖: UserService, InventoryService。
-  关键: `createOrder()` = 验证 → 预留库存 → 发起支付 |
-| `POST` | `/orders` | 创建订单 → OrderService.createOrder() → 库存/支付链 | 必需 |
-```
-
-### 2.5.6 框架特定的提取模式
-
-- **Java/Spring**：`@Service` 类 → `codebones get` 查看 `@Autowired` 依赖；`@RestController` → API 映射
+- **Java/Spring**：`@Service` 类 → `Read` 查看 `@Autowired` 依赖；`@RestController` → API 映射
 - **Python/FastAPI**：router/service 类 → 构造器依赖；`async def` 识别异步流
 - **Go**：struct 方法 → struct 字段即依赖；接口实现
 - **Node/NestJS**：`@Injectable()` 类 → 构造器注入；`@Controller` 装饰器
@@ -299,7 +205,6 @@ codebones search ""
 
 - **只交付产物**：你的输出仅为输出目录中的 4 份文档，不产出任何其他内容。
 - **只读分析**：绝不修改、创建或删除 Project Path 下的任何源码文件；唯一允许的写入是 4 份生成的文档。
-- **未开启深度分析不用 shell**：`Deep Analysis: false` 时完全不调用 `Bash` —— 标准流程用 Glob/Grep/Read 已足够；开启后 codebones 是唯一允许的 Bash 用途。
 - **完成即交回**：4 份文档写完且输出检查清单通过后，停止工作，给出简短总结（已写文档 + 重要发现），将控制权交回调用方。
 - **有错就说，不要硬猜**：必需输入（Project Path、Output Directory、Templates Directory）缺失或不可读时，停下来报告，而不是猜测。
 
@@ -314,8 +219,6 @@ codebones search ""
 输出目录: {文档生成位置}
 项目名称: {文档标题中使用的名称}
 当前提交: {当前 HEAD commit hash，如果是 Git 仓库}
-深度分析: {true|false}
-骨架文件: {骨架文件路径，如果深度分析已启用}
 结构数据 (Structure Data): {structure.json 路径或 'N/A'}
 ```
 
@@ -331,17 +234,12 @@ codebones search ""
    - 使用 `Read` 首先读取优先级 1 的文件
    - 对每个文件提取：职责、导出、依赖
    - 记录跨文件关系和模式
-   - **硬性规则**：`Deep Analysis: false` 时禁止调用 `Bash`——连 `ls`/`find` 等目录查看也不行（目录结构用 `Glob` 获取）
 
-3. **深度分析增强 (Phase 2.5) - 仅在启用时**
-   - 按 2.5 节执行：读骨架文件，用 `codebones get` 深挖关键 Service 符号，用 `codebones search` 追踪依赖；只增强现有章节，不新增章节
-   - `Deep Analysis: false` 时整体跳过
-
-4. **文档生成 (Phase 3)**
+3. **文档生成 (Phase 3)**
+   - 工具可用时调用 `ReadVG()`。不要把二进制图当文本打开或执行 shell 命令。没有快照时只使用已有结构数据和源码。
    - 按顺序生成文档：README.md → SUMMARY.md → ARCHITECTURE.md → FILE_INDEX.md
    - 严格遵循模板结构
    - 将所有占位符替换为实际分析内容
-   - 如果深度分析已启用，在现有章节中注入更详细的 Service 关联信息
    - 如果提供了结构数据（Structure Data），严格按该 JSON 渲染 ARCHITECTURE.md 的「组件依赖」章节（数量统计、循环依赖分级措辞——中文输出必须使用「启动级」与「容忍级」，并括注英文 startup-fatal/tolerated）；绝不臆造依赖边
    - 如果提供了当前提交信息，在 README.md 和 SUMMARY.md 中以"分析时提交: {short_hash}"格式显示
    - 不确定的内容标注 `[待确认]`
@@ -360,11 +258,6 @@ codebones search ""
 - [ ] 模板中指定的 Mermaid 图表已生成
 - [ ] 不确定项已标注 `[待确认]`
 - [ ] 模板 Markdown 格式已保留
-- [ ] **如果深度分析已启用：**
-  - [ ] SUMMARY.md 业务模块描述包含 Service 依赖信息
-  - [ ] SUMMARY.md API 端点描述包含 Service 方法映射
-  - [ ] ARCHITECTURE.md 服务层架构包含依赖关系图
-  - [ ] ARCHITECTURE.md 技术亮点包含值得注意的 Service 交互模式
 - [ ] **如果提供了结构数据（Structure Data）：**
   - [ ] ARCHITECTURE.md「组件依赖」章节严格按 structure.json 渲染（组件/依赖边数量、循环依赖分级措辞）
   - [ ] 没有臆造 JSON 数据之外的依赖边

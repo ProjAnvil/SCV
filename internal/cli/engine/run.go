@@ -21,6 +21,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/projanvil/scv/internal/cli/kb"
 	"github.com/projanvil/scv/internal/core/config"
 	"github.com/projanvil/scv/internal/core/docgen"
 	"github.com/projanvil/scv/internal/core/env"
@@ -122,6 +123,12 @@ func runSource(source string, req run.RunRequest, force bool) error {
 		return fail(exitError, "%v", err)
 	}
 	req.Source = source
+	if opts.Languages != nil {
+		cfg.StructureLanguages, cfg.UseRuntimeLanguages = opts.Languages, false
+	}
+	if opts.Extensions != nil {
+		cfg.StructureExtensions, cfg.UseRuntimeExtensions = opts.Extensions, false
+	}
 
 	// Version handshake (spec section 12) before any work starts.
 	verdict := probePerceiveVersion(home)
@@ -156,7 +163,7 @@ func runSource(source string, req run.RunRequest, force bool) error {
 	// section (spec section 8); without one the run is structure-only.
 	var docs run.DocGenerator
 	if cfg.LLM != nil {
-		if snap, err := env.Discover(env.Options{ScvHome: home}); err == nil && snap.Python3 != nil {
+		if snap, err := env.Discover(env.Options{ScvHome: home}); err == nil {
 			docs = &docgen.Generator{
 				Command:    cfg.LLM.Command,
 				Timeout:    time.Duration(cfg.LLM.TimeoutS) * time.Second,
@@ -173,9 +180,20 @@ func runSource(source string, req run.RunRequest, force bool) error {
 	// run: the SDK generator replaces the command-mode generator and
 	// opens the pipeline's docgen switch. Without a model section the
 	// command stays structure-only.
-	if sdkCfg, err := scvsdk.LoadConfig(cfgPath, home); err == nil && sdkCfg.Validate() == nil {
+	sdkCfg, err := kb.Config(opts)
+	if err != nil {
+		return fail(exitError, "%v", err)
+	}
+	if err := sdkCfg.Validate(); err != nil {
+		if sdkCfg.SkillMode == scvsdk.SkillModeSession || opts.SkillMode != "" {
+			return fail(exitError, "%v", err)
+		}
+	} else {
 		gen, err := scvsdk.NewDocGenerator(sdkCfg, req.Lang)
 		if err != nil {
+			if sdkCfg.SkillMode == scvsdk.SkillModeSession {
+				return fail(exitError, "%v", err)
+			}
 			diagf("warning: model config unusable: %v", err)
 		} else {
 			docs = gen
@@ -265,6 +283,10 @@ type versionVerdict struct {
 func probePerceiveVersion(scvHome string) versionVerdict {
 	unknown := versionVerdict{unknown: true}
 	snap, err := env.Discover(env.Options{ScvHome: scvHome})
+	if err == nil && snap.NativeAnalyzer != "" {
+		// The engine itself constructs the perception envelope in native mode.
+		return versionVerdict{ok: true}
+	}
 	if err != nil || snap.Python3 == nil {
 		return unknown
 	}

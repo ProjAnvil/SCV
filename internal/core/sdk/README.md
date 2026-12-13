@@ -23,7 +23,7 @@ Config{Provider, BaseURL, Model, APIKey} → Client.Run → Workflow.Progress
 | 阶段流水线 | `internal/core/run` |
 | 事件与快照 | `internal/core/job` 的 `job.json` / `events.jsonl` |
 | 嵌入 façade | `internal/core/supervisor` |
-| AST 与语言插件 | `perception/analyzer`（Python + tree-sitter） |
+| AST 与语言插件 | 优先使用 `perception/dist/scv-perception`；旧版回退到 Python + tree-sitter |
 
 `docs/research/2026-12-11-scv-woca-sdk-design.md` 记录研究与设计决策。
 
@@ -120,7 +120,11 @@ key 不进 argv、不进事件、不进 stdout。优先用 `--api-key-env`。
 
 `skill_mode` 选模型通道。`complete` 是默认通道：`engine.Complete` 一次裸模型调用，模板放 user message，无工具。
 
-`session` 通道用 `engine.NewSession` + `Use("Read", "Skill")` + `WithConfigRoot`。skill 的清单进 system prompt，`Skill` 工具取正文，`Read` 取 `references/`。`knowledgeGenerator` 仍管四份文档、进度事件与 resume。Go 消费 `Ask` 的事件流，engine 不写文件。
+离线包从 `$SCV_HOME/perception/docgen/{en,zh-cn}` 读取模板，无需在线下载。`Capabilities.native_analyzer` 给出检测到的原生程序路径；原生模式不要求 Python 或 uv，`python3` 和 `uv` 仅反映工具是否存在。
+
+四份文档共用 `structure.json` 的文件、类型、方法和 Bean 骨架，以及同目录 `structure.vg` 的关系样本。旧版无节点时保留摘要；缺少可选快照时只使用 JSON 和源码，损坏的快照会报错。模型会收到最多 6 个仓库内源码文件的开头（每个最多 1 KiB），并非完整代码；使用远程模型前请确认允许发送这些内容。`session` 还可按需用 `Read` 核对源码。
+
+`session` 通道用 `engine.NewSession` 和 `WithConfigRoot`。`Skill` 加载对应语言的 `scv`，`Read` 核对文本。当同目录 VG 与 JSON 节点校验一致时，宿主把该快照绑定到只读工具 `ReadVG()`，不再把图关系直接拼进提示词。工具不接受路径或查询语句，返回最多 100 条关系的有界样本。每次生成尝试都必须成功读图，否则按文档失败重试，不会写入该次回答；无快照时不注册该工具。`knowledgeGenerator` 管理四篇文档、进度与续跑，已跳过的文档不重复调用。
 
 SCV 把 `skills/` 整棵树 `//go:embed` 进 `scv` 二进制（`assets.go` 的 `SkillFS`）。`internal/core/kit` 负责加载与物化：`kit.Materialize` 把 `SKILL.md`、`references/`、`templates/`、`scripts/` 和 `commands/*.md` 写到 `<skill-root>/.woca/skills/scv/`。`commands/*.md` 由 SKILL.md 的 Command Parsing 表生成。woca 只读这一个目录，不用它的分层发现。
 
