@@ -871,10 +871,27 @@ func TestPreparingFailuresMapCodes(t *testing.T) {
 func TestRunCancelledMidPerceive(t *testing.T) {
 	f := newFixture(t, false)
 	stubMode(t, "sleep")
+	src := makeGitRepo(t)
+	// The stub writes .stub-call.json as soon as perceive starts. Waiting
+	// for that file replaces a wall-clock delay: the cancel always lands
+	// mid-perceive, independent of host load or a cold build cache.
+	callFile := filepath.Join(f.analysisDirOf("cxl"), ".stub-call.json")
 
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(300*time.Millisecond, cancel)
-	_, err := f.run(ctx, RunRequest{Source: makeGitRepo(t), Project: "cxl"}, nil)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.run(ctx, RunRequest{Source: src, Project: "cxl"}, nil)
+		done <- err
+	}()
+	waitForFile(t, callFile, 10*time.Second)
+	cancel()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("run did not return after cancel")
+	}
 	if err == nil {
 		t.Fatal("cancelled run must return an error")
 	}
