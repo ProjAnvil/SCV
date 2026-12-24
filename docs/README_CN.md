@@ -12,16 +12,16 @@ SCV 先用 Tree-sitter 解析，再把图保存到 `$SCV_HOME/analysis/<project>
 （或 `--output-dir` 指定的目录）。有快照时，Woca 加载中文技能，每篇新文档都必须
 成功调用 `ReadVG()` 读取当前仓库的关系样本。默认 `complete` 模式直接附带样本，不调用工具。
 
-### 原生版快速开始 · v0.15.0
+### 原生版快速开始 · v0.15.1
 
-从[发布页](https://github.com/ProjAnvil/SCV/releases/tag/v0.15.0)下载 `install.sh`，
+从[发布页](https://github.com/ProjAnvil/SCV/releases/tag/v0.15.1)下载 `install.sh`，
 不要使用仓库根目录中用于安装技能的同名脚本。
 
 ```bash
 export SCV_HOME="$HOME/.scv-native"
-bash install.sh --online v0.15.0 lite
+bash install.sh --online v0.15.1 lite
 # 离线安装时，将压缩包与同名 .sha256 文件放在一起，改用以下命令：
-# bash install.sh --offline scv-v0.15.0-linux-amd64-offline-full.tar.gz
+# bash install.sh --offline scv-v0.15.1-linux-amd64-offline-full.tar.gz
 export PATH="$SCV_HOME/bin:$PATH"
 scv run . --project demo
 scv query search demo main

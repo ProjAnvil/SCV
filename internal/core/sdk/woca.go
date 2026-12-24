@@ -91,10 +91,16 @@ func splitMessages(msgs []lcmessages.Message) (system, user string) {
 	return strings.Join(sys, "\n\n"), strings.Join(usr, "\n\n")
 }
 
-// wocaProviders lists the provider labels accepted by the pinned WoCA
-// engine release. Vendor gateways ride anthropic/openai with a BaseURL.
+// wocaProviders lists the provider labels BuildModel accepts. The list is
+// read from the pinned WoCA engine release, never copied. Vendor gateways
+// ride anthropic/openai with a BaseURL.
 func wocaProviders() []string {
-	return []string{"anthropic", "openai", "glm", "deepseek"}
+	src := wocaengine.Providers()
+	out := make([]string, len(src))
+	for i, p := range src {
+		out[i] = string(p)
+	}
+	return out
 }
 
 // TestModel runs one small model call to verify a stored configuration.

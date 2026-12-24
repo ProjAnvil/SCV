@@ -12,17 +12,17 @@ skill and must call `ReadVG()` for each new document when a snapshot is availabl
 It reads only the current project's `structure.vg` under `$SCV_HOME/analysis/<project>`
 or `--output-dir`. Default `complete` mode embeds a sample without tool calls.
 
-### Native quick start · v0.15.0
+### Native quick start · v0.15.1
 
 Choose **Lite** (Go, Java, Python, JavaScript, TypeScript/TSX, Rust) or
 **Full** (Lite plus C#, Kotlin, PHP and Ruby). Download `install.sh` from
-[Releases](https://github.com/ProjAnvil/SCV/releases/tag/v0.15.0), not the skill installer at the repository root.
+[Releases](https://github.com/ProjAnvil/SCV/releases/tag/v0.15.1), not the skill installer at the repository root.
 
 ```bash
 export SCV_HOME="$HOME/.scv-native"
-bash install.sh --online v0.15.0 lite
+bash install.sh --online v0.15.1 lite
 # Offline alternative: transfer the archive and its .sha256 sidecar together.
-# bash install.sh --offline scv-v0.15.0-linux-amd64-offline-full.tar.gz
+# bash install.sh --offline scv-v0.15.1-linux-amd64-offline-full.tar.gz
 export PATH="$SCV_HOME/bin:$PATH"
 scv run . --project demo
 scv query search demo main

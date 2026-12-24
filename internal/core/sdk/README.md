@@ -43,8 +43,8 @@ cd sdk && go build -o /usr/local/bin/scv ./cmd/scv
 依赖：
 
 - 单 module `github.com/projanvil/scv`（`internal/core/supervisor` 为内部 façade）
-- `github.com/projanvil/woca/engine v0.2.4`（`engine.Complete`）
-- `github.com/projanvil/langchain-golang v0.16.2`（MVS 统一版本）
+- `github.com/projanvil/woca/engine v0.4.8`（`engine.Complete`）
+- `github.com/projanvil/langchain-golang v0.19.2`（MVS 统一版本）
 - `github.com/spf13/cobra v1.10.2`
 
 单 module，无 `replace`，无 `go.work`。

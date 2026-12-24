@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.15.1] - 2026-12-24
+
+### Changed
+
+- WoCA engine upgraded v0.4.1 → v0.4.8 (`github.com/projanvil/woca/engine`),
+  carrying `langchain-golang` v0.16.2 → v0.19.2. The calls SCV makes kept
+  their signatures. In session mode the provider stream must end with a
+  finish signal: a reply cut off mid-flight fails the document instead of
+  ending as complete text. Complete mode sends one non-streaming request,
+  so this check does not apply there.
+
+### Fixed
+
+- `Capabilities.woca_providers` is read from the engine instead of a local
+  copy, and lists `anthropic` and `openai` only. The previous list also
+  advertised `glm` and `deepseek`, which the pinned engine did not build.
+  Vendor gateways are reached with the standard provider and a `base_url`,
+  which already worked.
+
 ## [v0.15.0] - 2026-12-13
 
 SCV now builds one repository graph for documentation and interactive queries.
@@ -444,7 +463,8 @@ required for document generation, not for graph construction or queries.
 - Project analyzer prompts and templates
 - Skills: `scv.run`, `scv.batchRun`, `scv.gather`
 
-[Unreleased]: https://github.com/ProjAnvil/SCV/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/ProjAnvil/SCV/compare/v0.15.1...HEAD
+[v0.15.1]: https://github.com/ProjAnvil/SCV/compare/v0.15.0...v0.15.1
 [v0.15.0]: https://github.com/ProjAnvil/SCV/compare/v0.14.4...v0.15.0
 [v0.6.0]: https://github.com/projanvil/SCV/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/projanvil/SCV/compare/v0.4.1...v0.5.0
