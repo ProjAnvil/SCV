@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.15.2] - 2027-01-01
+
+### Changed
+
+- WoCA engine upgraded v0.4.8 → v0.5.5 (`github.com/projanvil/woca/engine`),
+  carrying `langchain-golang` v0.19.2 → v0.21.0. The calls SCV makes kept their
+  signatures: `engine.Complete` and the engine-derived `woca_providers` list are
+  unchanged in v0.5.5. No host-side SDK adaptation was required.
+- The engine's new interactive-app and workflow planes are gated by settings
+  that default to off. The presentation contract changes the engine's prompt
+  text but not the single-shot completion path SCV uses.
+- `internal/core/sdk/README.md`, `README.md` and `docs/README_CN.md` name the
+  pinned versions.
+
+### Verification
+
+- `go build ./...`, `go vet ./...` and `go test ./... -count=1` pass with the
+  upgraded modules. `go mod tidy` produces no further changes.
+
 ## [v0.15.1] - 2026-12-24
 
 ### Changed
@@ -463,7 +482,8 @@ required for document generation, not for graph construction or queries.
 - Project analyzer prompts and templates
 - Skills: `scv.run`, `scv.batchRun`, `scv.gather`
 
-[Unreleased]: https://github.com/ProjAnvil/SCV/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/ProjAnvil/SCV/compare/v0.15.2...HEAD
+[v0.15.2]: https://github.com/ProjAnvil/SCV/compare/v0.15.1...v0.15.2
 [v0.15.1]: https://github.com/ProjAnvil/SCV/compare/v0.15.0...v0.15.1
 [v0.15.0]: https://github.com/ProjAnvil/SCV/compare/v0.14.4...v0.15.0
 [v0.6.0]: https://github.com/projanvil/SCV/compare/v0.5.0...v0.6.0

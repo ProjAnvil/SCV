@@ -3,9 +3,9 @@ module github.com/projanvil/scv
 go 1.27.2
 
 require (
-	github.com/projanvil/langchain-golang v0.19.2
+	github.com/projanvil/langchain-golang v0.21.0
 	github.com/projanvil/vectra v0.14.4
-	github.com/projanvil/woca/engine v0.4.8
+	github.com/projanvil/woca/engine v0.5.5
 	github.com/spf13/cobra v1.10.2
 )
 
